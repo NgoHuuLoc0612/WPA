@@ -1,0 +1,2849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World Population Analyzer · Enterprise</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+:root {
+  --bg-0: #05070f;
+  --bg-1: #0a0e1a;
+  --bg-2: #0f1525;
+  --bg-3: #151d35;
+  --surface: #1a2340;
+  --surface-light: #1f2b4a;
+  --border: rgba(100,130,255,0.15);
+  --border-bright: rgba(100,130,255,0.35);
+  --accent: #4f7eff;
+  --accent-2: #00e5c4;
+  --accent-3: #ff6b6b;
+  --accent-4: #f5a623;
+  --accent-5: #a855f7;
+  --text-0: #e8ecf8;
+  --text-1: #b0bdd8;
+  --text-2: #6b7ba0;
+  --text-3: #3d4d6e;
+  --mono: 'Space Mono', monospace;
+  --sans: 'DM Sans', sans-serif;
+  --glow: 0 0 20px rgba(79,126,255,0.3);
+  --glow-2: 0 0 20px rgba(0,229,196,0.3);
+  --r: 10px;
+  --r-sm: 6px;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  background: var(--bg-0);
+  color: var(--text-0);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-x: hidden;
+  min-height: 100vh;
+}
+
+/* Animated background */
+body::before {
+  content:'';
+  position:fixed;
+  inset:0;
+  background: radial-gradient(ellipse 80% 60% at 20% 10%, rgba(79,126,255,0.06) 0%, transparent 60%),
+              radial-gradient(ellipse 60% 40% at 80% 80%, rgba(0,229,196,0.05) 0%, transparent 50%),
+              radial-gradient(ellipse 40% 50% at 50% 50%, rgba(168,85,247,0.04) 0%, transparent 60%);
+  pointer-events:none;
+  z-index:0;
+}
+
+/* LAYOUT */
+.app-layout {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  grid-template-rows: 56px 1fr;
+  min-height: 100vh;
+  position: relative;
+  z-index: 1;
+}
+
+/* HEADER */
+.app-header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(10,14,26,0.8);
+  backdrop-filter: blur(20px);
+  gap: 20px;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.logo {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--accent);
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.logo-dot { width:8px; height:8px; border-radius:50%; background: var(--accent); animation: pulse-dot 2s infinite; }
+@keyframes pulse-dot { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(0.8)} }
+
+.header-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-1);
+  flex: 1;
+}
+
+.header-status {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.status-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  color: var(--text-1);
+}
+
+.status-dot { width:6px; height:6px; border-radius:50%; }
+.status-dot.ok { background: var(--accent-2); box-shadow: 0 0 8px var(--accent-2); animation: pulse-dot 2s infinite; }
+.status-dot.err { background: var(--accent-3); }
+.status-dot.warn { background: var(--accent-4); }
+
+/* SIDEBAR */
+.sidebar {
+  border-right: 1px solid var(--border);
+  background: rgba(10,14,26,0.5);
+  padding: 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+}
+
+.sidebar-section {
+  padding: 8px 16px 4px;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-top: 8px;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  cursor: pointer;
+  transition: all 0.15s;
+  border-left: 2px solid transparent;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 400;
+  user-select: none;
+}
+
+.nav-item:hover { background: rgba(79,126,255,0.06); color: var(--text-0); }
+.nav-item.active { border-left-color: var(--accent); background: rgba(79,126,255,0.1); color: var(--accent); }
+.nav-item .icon { font-size: 14px; width: 18px; text-align: center; }
+
+/* MAIN */
+.main-content {
+  overflow-y: auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* PANELS */
+.panel {
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+
+.panel:hover { border-color: var(--border-bright); }
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(255,255,255,0.02);
+}
+
+.panel-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.panel-body { padding: 18px; }
+.panel-body.no-pad { padding: 0; }
+
+/* GRIDS */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+
+@media (max-width: 1200px) { .grid-4 { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 900px) { .grid-3, .grid-2 { grid-template-columns: 1fr; } }
+
+/* METRIC CARDS */
+.metric-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: all 0.2s;
+  position: relative;
+  overflow: hidden;
+}
+
+.metric-card::before {
+  content:'';
+  position:absolute;
+  top:0;left:0;right:0;
+  height:2px;
+  background: linear-gradient(90deg, var(--accent), transparent);
+}
+
+.metric-card.teal::before { background: linear-gradient(90deg, var(--accent-2), transparent); }
+.metric-card.red::before { background: linear-gradient(90deg, var(--accent-3), transparent); }
+.metric-card.gold::before { background: linear-gradient(90deg, var(--accent-4), transparent); }
+.metric-card.purple::before { background: linear-gradient(90deg, var(--accent-5), transparent); }
+
+.metric-card:hover { background: var(--surface-light); transform: translateY(-1px); box-shadow: var(--glow); }
+.metric-label { font-family: var(--mono); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--text-2); }
+.metric-value { font-size: 28px; font-weight: 700; color: var(--text-0); font-family: var(--mono); }
+.metric-sub { font-size: 12px; color: var(--text-2); }
+.metric-change { font-size: 11px; font-family: var(--mono); }
+.metric-change.up { color: var(--accent-2); }
+.metric-change.down { color: var(--accent-3); }
+
+/* CHART CONTAINERS */
+.chart-wrap { position: relative; width: 100%; }
+canvas { max-width: 100%; }
+
+/* 3D CANVAS */
+#globe-canvas {
+  width: 100%;
+  height: 400px;
+  border-radius: var(--r);
+  cursor: grab;
+  display: block;
+}
+#globe-canvas:active { cursor: grabbing; }
+
+/* CONTROLS */
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.btn {
+  padding: 7px 14px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-0);
+  font-family: var(--mono);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s;
+  letter-spacing: 0.5px;
+}
+
+.btn:hover { background: var(--surface-light); border-color: var(--accent); color: var(--accent); }
+.btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.accent-2 { border-color: var(--accent-2); color: var(--accent-2); }
+.btn.accent-2:hover, .btn.accent-2.active { background: var(--accent-2); color: var(--bg-0); }
+
+.select, .input {
+  padding: 7px 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-0);
+  font-family: var(--mono);
+  font-size: 11px;
+  outline: none;
+  cursor: pointer;
+}
+
+.select:focus, .input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(79,126,255,0.15); }
+.select option { background: var(--bg-2); }
+
+/* TABS */
+.tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+  padding: 0 18px;
+  background: rgba(255,255,255,0.01);
+}
+
+.tab {
+  padding: 12px 16px;
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--text-2);
+  border-bottom: 2px solid transparent;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+
+.tab:hover { color: var(--text-0); }
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+.tab-content { display: none; padding: 18px; }
+.tab-content.active { display: block; }
+
+/* DATA TABLE */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.data-table th {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--text-2);
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--bg-1);
+}
+
+.data-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid rgba(255,255,255,0.03);
+  color: var(--text-1);
+  font-family: var(--mono);
+}
+
+.data-table tr:hover td { background: rgba(79,126,255,0.04); }
+.data-table .rank { color: var(--text-3); font-size: 10px; }
+.data-table .country-name { color: var(--text-0); font-weight: 500; font-family: var(--sans); }
+
+.bar-cell { display: flex; align-items: center; gap: 8px; }
+.mini-bar { height: 4px; background: var(--accent); border-radius: 2px; opacity: 0.7; min-width: 2px; max-width: 100px; }
+
+/* LOADING */
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  gap: 12px;
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 12px;
+  flex-direction: column;
+}
+
+.spinner {
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* BADGES */
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-family: var(--mono);
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+.badge-blue { background: rgba(79,126,255,0.15); color: var(--accent); border: 1px solid rgba(79,126,255,0.3); }
+.badge-teal { background: rgba(0,229,196,0.1); color: var(--accent-2); border: 1px solid rgba(0,229,196,0.3); }
+.badge-red { background: rgba(255,107,107,0.1); color: var(--accent-3); border: 1px solid rgba(255,107,107,0.3); }
+.badge-gold { background: rgba(245,166,35,0.1); color: var(--accent-4); border: 1px solid rgba(245,166,35,0.3); }
+.badge-purple { background: rgba(168,85,247,0.1); color: var(--accent-5); border: 1px solid rgba(168,85,247,0.3); }
+
+/* CLUSTER PLOT */
+#cluster-svg { width: 100%; height: 380px; }
+
+/* RANGE SLIDER */
+.range-group { display: flex; align-items: center; gap: 10px; }
+input[type=range] {
+  -webkit-appearance: none;
+  height: 3px;
+  background: var(--border);
+  border-radius: 2px;
+  outline: none;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+}
+
+/* MAP */
+#map-svg { width: 100%; height: 420px; cursor: move; }
+#map-svg .country-path { fill: var(--surface); stroke: var(--bg-0); stroke-width: 0.5px; transition: fill 0.2s; cursor: pointer; }
+#map-svg .country-path:hover { fill: var(--accent); }
+
+/* TOOLTIP */
+.tooltip {
+  position: fixed;
+  background: var(--bg-1);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--r-sm);
+  padding: 10px 14px;
+  font-size: 12px;
+  pointer-events: none;
+  z-index: 9999;
+  min-width: 160px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  display: none;
+}
+
+.tooltip-title { font-family: var(--mono); font-size: 11px; color: var(--accent); margin-bottom: 6px; }
+.tooltip-row { display: flex; justify-content: space-between; gap: 16px; color: var(--text-1); }
+.tooltip-val { font-family: var(--mono); color: var(--text-0); }
+
+/* SCROLLBAR */
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: var(--bg-0); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: var(--border-bright); }
+
+/* PAGE SECTIONS */
+.page { display: none; flex-direction: column; gap: 20px; }
+.page.active { display: flex; }
+
+/* GLOWING NUMBERS */
+.glow-num { text-shadow: 0 0 20px currentColor; }
+
+/* PREDICTIONS PANEL */
+.prediction-row {
+  display: grid;
+  grid-template-columns: 80px 1fr 120px 120px 80px;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.03);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.prediction-row.header { color: var(--text-2); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; }
+.confidence-bar { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+.confidence-fill { height: 100%; background: linear-gradient(90deg, var(--accent-3), var(--accent-4), var(--accent-2)); border-radius: 3px; }
+
+/* ANIMATED NUMBER COUNTER */
+@keyframes countUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.animate-in { animation: countUp 0.5s ease forwards; }
+
+/* DTI GAUGE */
+.dti-gauge { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.dti-arc { position: relative; }
+
+/* COMPARISON LEGEND */
+.legend { display: flex; flex-wrap: wrap; gap: 8px; }
+.legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-1); }
+.legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+
+/* INSIGHT CARDS */
+.insight-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 14px 16px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.insight-icon { font-size: 20px; }
+.insight-text { flex: 1; }
+.insight-title { font-size: 13px; font-weight: 600; color: var(--text-0); margin-bottom: 4px; }
+.insight-desc { font-size: 12px; color: var(--text-2); line-height: 1.5; }
+
+/* REALTIME TICKER */
+.realtime-bar {
+  background: rgba(0,229,196,0.05);
+  border: 1px solid rgba(0,229,196,0.15);
+  border-radius: var(--r);
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.rt-metric { display: flex; flex-direction: column; gap: 2px; }
+.rt-label { font-family: var(--mono); font-size: 9px; letter-spacing: 1px; text-transform: uppercase; color: var(--accent-2); }
+.rt-value { font-family: var(--mono); font-size: 18px; font-weight: 700; color: var(--text-0); }
+
+/* 3D GLOBE INFO */
+.globe-overlay {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  background: rgba(10,14,26,0.8);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 10px 14px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-1);
+  pointer-events: none;
+}
+
+.globe-wrapper { position: relative; }
+
+/* ── Country search autocomplete ── */
+.country-search-wrap { position: relative; display: inline-block; }
+.country-search-input {
+  background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-sm);
+  color: var(--text-0); font-family: var(--mono); font-size: 12px;
+  padding: 6px 10px; width: 200px; outline: none; transition: border .2s;
+}
+.country-search-input:focus { border-color: var(--accent); }
+.country-dropdown {
+  position: absolute; top: 100%; left: 0; z-index: 999;
+  background: var(--bg-2); border: 1px solid var(--border-bright);
+  border-radius: var(--r-sm); width: 260px; max-height: 220px;
+  overflow-y: auto; display: none; box-shadow: 0 8px 24px rgba(0,0,0,.5);
+}
+.country-dropdown.open { display: block; }
+.country-option {
+  padding: 7px 12px; cursor: pointer; font-size: 12px;
+  color: var(--text-1); font-family: var(--sans);
+  display: flex; align-items: center; gap: 8px; transition: background .1s;
+}
+.country-option:hover, .country-option.selected { background: var(--surface-light); color: var(--text-0); }
+/* ── Export button ── */
+.btn-export {
+  background: transparent; border: 1px solid var(--border-bright);
+  color: var(--accent-2); border-radius: var(--r-sm); padding: 5px 10px;
+  font-size: 11px; font-family: var(--mono); cursor: pointer; transition: all .2s;
+}
+.btn-export:hover { background: var(--accent-2); color: var(--bg-0); }
+
+</style>
+</head>
+<body>
+
+<div class="tooltip" id="tooltip">
+  <div class="tooltip-title" id="tt-title"></div>
+  <div id="tt-body"></div>
+</div>
+
+<div class="app-layout">
+  <!-- HEADER -->
+  <header class="app-header">
+    <div class="logo">
+      <div class="logo-dot"></div>
+      WPA
+    </div>
+    <div class="header-title">World Population Analyzer · Enterprise Edition · C++ / Python / JS</div>
+    <div class="header-status">
+      <div class="status-pill">
+        <div class="status-dot" id="api-status-dot"></div>
+        <span id="api-status-text">connecting...</span>
+      </div>
+      <div class="status-pill">
+        <div class="status-dot" id="cpp-dot"></div>
+        <span id="cpp-status">C++ Engine</span>
+      </div>
+      <div class="status-pill" style="color:var(--text-2)">
+        <span id="world-pop-live">Loading...</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- SIDEBAR -->
+  <nav class="sidebar">
+    <div class="sidebar-section">Overview</div>
+    <div class="nav-item active" data-page="dashboard">
+      <span class="icon">🌍</span> Global Dashboard
+    </div>
+    <div class="nav-item" data-page="realtime">
+      <span class="icon">⚡</span> Realtime Monitor
+    </div>
+
+    <div class="sidebar-section">Analysis</div>
+    <div class="nav-item" data-page="map">
+      <span class="icon">🗺️</span> Dynamic Map
+    </div>
+    <div class="nav-item" data-page="globe">
+      <span class="icon">🔵</span> 3D Globe
+    </div>
+    <div class="nav-item" data-page="compare">
+      <span class="icon">📊</span> Country Compare
+    </div>
+    <div class="nav-item" data-page="clusters">
+      <span class="icon">🔬</span> Cluster Analysis
+    </div>
+
+    <div class="sidebar-section">Predictions</div>
+    <div class="nav-item" data-page="forecast">
+      <span class="icon">🔮</span> Forecast Models
+    </div>
+    <div class="nav-item" data-page="scenarios">
+      <span class="icon">📐</span> Scenario Planner
+    </div>
+    <div class="nav-item" data-page="demographic">
+      <span class="icon">🧬</span> Demographic Transition
+    </div>
+
+    <div class="sidebar-section">Data</div>
+    <div class="nav-item" data-page="explorer">
+      <span class="icon">🔍</span> Data Explorer
+    </div>
+    <div class="nav-item" data-page="rankings">
+      <span class="icon">🏆</span> Rankings
+    </div>
+  </nav>
+
+  <!-- MAIN -->
+  <main class="main-content">
+
+    <!-- PAGE: DASHBOARD -->
+    <div class="page active" id="page-dashboard">
+      <div class="grid-4">
+        <div class="metric-card">
+          <div class="metric-label">World Population</div>
+          <div class="metric-value glow-num" id="m-world-pop">—</div>
+          <div class="metric-sub">Total estimated 2024</div>
+          <div class="metric-change up" id="m-world-growth">▲ —</div>
+        </div>
+        <div class="metric-card teal">
+          <div class="metric-label">Annual Births</div>
+          <div class="metric-value glow-num" id="m-births">—</div>
+          <div class="metric-sub">~4.3 births/second</div>
+          <div class="metric-change up">▲ Growing</div>
+        </div>
+        <div class="metric-card red">
+          <div class="metric-label">Annual Deaths</div>
+          <div class="metric-value glow-num" id="m-deaths">—</div>
+          <div class="metric-sub">~1.8 deaths/second</div>
+          <div class="metric-change down">▼ Stable</div>
+        </div>
+        <div class="metric-card gold">
+          <div class="metric-label">Countries Tracked</div>
+          <div class="metric-value glow-num" id="m-countries">—</div>
+          <div class="metric-sub">With live WB data</div>
+          <div class="metric-change">Population Gini: <span id="m-gini">—</span></div>
+        </div>
+      </div>
+
+      <!-- World Growth Chart -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">📈 World Population Historical (1960–2023) · World Bank API</div>
+          <div class="controls">
+            <button class="btn active" id="chart-line-btn" onclick="setChartType('line')">Line</button>
+            <button class="btn" id="chart-bar-btn" onclick="setChartType('bar')">Bar</button>
+            <button class="btn" id="chart-area-btn" onclick="setChartType('area')">Area</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="chart-wrap" style="height:300px">
+            <canvas id="world-pop-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Regional + Growth Rate -->
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">🌐 Regional Distribution 2022</div>
+          </div>
+          <div class="panel-body">
+            <div class="chart-wrap" style="height:250px">
+              <canvas id="regional-chart"></canvas>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">📉 Annual Growth Rate (%)</div>
+          </div>
+          <div class="panel-body">
+            <div class="chart-wrap" style="height:250px">
+              <canvas id="growth-rate-chart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top 10 Table -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">🏆 Top 20 Countries by Population · 2022</div>
+          <div class="badge badge-teal">Live · World Bank</div>
+        </div>
+        <div class="panel-body no-pad" style="overflow-x:auto;max-height:400px;overflow-y:auto">
+          <table class="data-table" id="top20-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Country</th>
+                <th>ISO3</th>
+                <th>Population</th>
+                <th>Share of World</th>
+                <th>Relative Size</th>
+              </tr>
+            </thead>
+            <tbody id="top20-body">
+              <tr><td colspan="6"><div class="loading"><div class="spinner"></div> Fetching data...</div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Insights -->
+      <div class="grid-3" id="insights-grid">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+
+    <!-- PAGE: REALTIME -->
+    <div class="page" id="page-realtime">
+      <div class="realtime-bar">
+        <div class="rt-metric">
+          <div class="rt-label">World Population (Est.)</div>
+          <div class="rt-value" id="rt-pop">—</div>
+        </div>
+        <div class="rt-metric">
+          <div class="rt-label">Births Today</div>
+          <div class="rt-value" id="rt-births" style="color:var(--accent-2)">—</div>
+        </div>
+        <div class="rt-metric">
+          <div class="rt-label">Deaths Today</div>
+          <div class="rt-value" id="rt-deaths" style="color:var(--accent-3)">—</div>
+        </div>
+        <div class="rt-metric">
+          <div class="rt-label">Net Population Gain Today</div>
+          <div class="rt-value" id="rt-net" style="color:var(--accent-4)">—</div>
+        </div>
+        <div class="rt-metric">
+          <div class="rt-label">Births This Second</div>
+          <div class="rt-value" id="rt-births-sec" style="color:var(--accent)">—</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">⚡ Live Population Counter</div>
+            <div class="badge badge-teal">LIVE</div>
+          </div>
+          <div class="panel-body" style="text-align:center;padding:40px">
+            <div style="font-family:var(--mono);font-size:48px;font-weight:700;color:var(--accent);letter-spacing:2px;text-shadow:var(--glow)" id="live-counter">Loading...</div>
+            <div style="color:var(--text-2);margin-top:12px;font-family:var(--mono);font-size:12px">Estimated world population — updates every second</div>
+            <div style="margin-top:20px;display:flex;justify-content:center;gap:20px">
+              <div><div style="font-size:24px;color:var(--accent-2);font-family:var(--mono)" id="live-births">+0</div><div style="color:var(--text-2);font-size:11px;font-family:var(--mono)">births/sec</div></div>
+              <div><div style="font-size:24px;color:var(--accent-3);font-family:var(--mono)" id="live-deaths">-0</div><div style="color:var(--text-2);font-size:11px;font-family:var(--mono)">deaths/sec</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">📊 Real-Time Growth Sparkline</div>
+          </div>
+          <div class="panel-body">
+            <div class="chart-wrap" style="height:280px">
+              <canvas id="rt-sparkline"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">🌍 Milestones Tracker</div>
+        </div>
+        <div class="panel-body">
+          <div class="grid-4" id="milestones-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE: MAP -->
+    <div class="page" id="page-map">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">🗺️ World Population Choropleth Map</div>
+          <div class="controls">
+            <select class="select" id="map-indicator" onchange="updateMap()">
+              <option value="population">Population</option>
+              <option value="birth_rate">Birth Rate</option>
+              <option value="death_rate">Death Rate</option>
+              <option value="fertility_rate">Fertility Rate</option>
+              <option value="life_expectancy">Life Expectancy</option>
+              <option value="urban_population">Urbanization %</option>
+              <option value="gdp_per_capita">GDP per Capita</option>
+              <option value="pop_growth">Population Growth %</option>
+              <option value="pop_density">Density (per km²)</option>
+            </select>
+            <select class="select" id="map-year" onchange="updateMap()">
+              <option>2022</option><option>2020</option><option>2015</option>
+              <option>2010</option><option>2005</option><option>2000</option>
+            </select>
+          </div>
+        </div>
+        <div class="panel-body no-pad">
+          <div id="map-container" style="position:relative">
+            <div class="loading" id="map-loading"><div class="spinner"></div> Loading world map...</div>
+            <svg id="map-svg"></svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-header"><div class="panel-title">📌 Selected Country</div></div>
+          <div class="panel-body" id="map-country-panel">
+            <div style="color:var(--text-2);font-family:var(--mono);font-size:12px">Click on a country on the map to see details.</div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-header"><div class="panel-title">🎨 Map Color Scale</div></div>
+          <div class="panel-body">
+            <div id="map-legend"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE: GLOBE -->
+    <div class="page" id="page-globe">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">🔵 Interactive 3D Globe · WebGL / Three.js</div>
+          <div class="controls">
+            <button class="btn active" id="globe-pop-btn" onclick="setGlobeMode('population')">Population</button>
+            <button class="btn" id="globe-growth-btn" onclick="setGlobeMode('growth')">Growth</button>
+            <button class="btn" id="globe-density-btn" onclick="setGlobeMode('density')">Density</button>
+            <button class="btn" onclick="toggleGlobeAuto()">⟳ Auto-Rotate</button>
+          </div>
+        </div>
+        <div class="panel-body no-pad">
+          <div class="globe-wrapper">
+            <canvas id="globe-canvas"></canvas>
+            <div class="globe-overlay">
+              <div>Drag to rotate · Scroll to zoom</div>
+              <div style="margin-top:6px;color:var(--accent)">3D Population Visualization</div>
+              <div id="globe-country-info" style="margin-top:6px;color:var(--accent-2);font-size:10px"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="metric-card purple">
+          <div class="metric-label">Highest Density</div>
+          <div class="metric-value" style="font-size:18px" id="g-top-density">—</div>
+          <div class="metric-sub">People per km²</div>
+        </div>
+        <div class="metric-card teal">
+          <div class="metric-label">Fastest Growing</div>
+          <div class="metric-value" style="font-size:18px" id="g-fastest">—</div>
+          <div class="metric-sub">Annual growth rate</div>
+        </div>
+        <div class="metric-card red">
+          <div class="metric-label">Declining Population</div>
+          <div class="metric-value" style="font-size:18px" id="g-declining">—</div>
+          <div class="metric-sub">Countries shrinking</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE: COMPARE -->
+    <div class="page" id="page-compare">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">📊 Multi-Country Comparison</div>
+          <div class="controls">
+            <input class="input" id="compare-countries" value="USA,CHN,IND,BRA,NGA,DEU" style="width:220px" placeholder="ISO3 codes comma-separated">
+            <select class="select" id="compare-indicator">
+              <option value="population">Population</option>
+              <option value="birth_rate">Birth Rate</option>
+              <option value="death_rate">Death Rate</option>
+              <option value="fertility_rate">Fertility Rate</option>
+              <option value="life_expectancy">Life Expectancy</option>
+              <option value="urban_population">Urbanization</option>
+              <option value="gdp_per_capita">GDP per Capita</option>
+              <option value="pop_growth">Growth Rate</option>
+              <option value="infant_mortality">Infant Mortality</option>
+            </select>
+            <button class="btn active" onclick="loadComparison()">Compare</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="legend" id="compare-legend"></div>
+          <div class="chart-wrap" style="height:350px;margin-top:12px">
+            <canvas id="compare-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">🕸 Multi-Indicator Radar</div>
+          <div class="controls">
+            <input class="input" id="radar-countries" value="USA,CHN,IND,BRA,NGA" style="width:180px">
+            <button class="btn" onclick="loadRadar()">Render Radar</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="chart-wrap" style="height:350px">
+            <canvas id="radar-chart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE: CLUSTERS -->
+    <div class="page" id="page-clusters">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">🔬 K-Means Cluster Analysis (C++ Engine · PCA 2D)</div>
+          <div class="controls">
+            <label style="color:var(--text-2);font-size:11px;font-family:var(--mono)">K clusters:</label>
+            <div class="range-group">
+              <input type="range" min="3" max="10" value="6" id="cluster-k" oninput="document.getElementById('cluster-k-val').textContent=this.value">
+              <span id="cluster-k-val" style="font-family:var(--mono);font-size:12px;color:var(--accent)">6</span>
+            </div>
+            <button class="btn active" onclick="loadClusters()">Run Clustering</button>
+          </div>
+        </div>
+        <div class="panel-body no-pad">
+          <svg id="cluster-svg"></svg>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-header"><div class="panel-title">📋 Cluster Members</div></div>
+          <div class="panel-body no-pad" style="max-height:300px;overflow-y:auto">
+            <table class="data-table" id="cluster-table">
+              <thead><tr><th>Country</th><th>Cluster</th><th>Score</th></tr></thead>
+              <tbody id="cluster-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-header"><div class="panel-title">📊 Cluster Distribution</div></div>
+          <div class="panel-body">
+            <div class="chart-wrap" style="height:250px">
+              <canvas id="cluster-dist-chart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE: FORECAST -->
+    <div class="page" id="page-forecast">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">🔮 Population Forecast · C++ Algorithms</div>
+          <div class="controls">
+<div class="country-search-wrap" id="forecast-country-wrap">
+              <input class="country-search-input" id="forecast-country-search" placeholder="🔍 Search country…" autocomplete="off" value="🌍 World">
+              <input type="hidden" id="forecast-country" value="WLD">
+              <div class="country-dropdown" id="forecast-country-dd"></div>
+            </div>
+            <label style="color:var(--text-2);font-size:11px;font-family:var(--mono)">Horizon:</label>
+            <div class="range-group">
+              <input type="range" min="10" max="80" value="30" id="forecast-horizon" oninput="document.getElementById('horizon-val').textContent=this.value+'yr'">
+              <span id="horizon-val" style="font-family:var(--mono);font-size:12px;color:var(--accent)">30yr</span>
+            </div>
+            <button class="btn active" onclick="loadForecast()">Run Forecast</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="chart-wrap" style="height:380px">
+            <canvas id="forecast-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Backtest validation chart -->
+      <div class="panel" id="forecast-backtest-panel" style="display:none">
+        <div class="panel-header">
+          <div class="panel-title">✅ Model Validation · Backtest vs Actual</div>
+          <div class="badge badge-blue" id="backtest-folds-badge"></div>
+        </div>
+        <div class="panel-body">
+          <div class="chart-wrap" style="height:220px"><canvas id="backtest-chart"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Calibration panel -->
+      <div class="panel" id="forecast-calibration" style="display:none">
+        <div class="panel-header">
+          <div class="panel-title">🔬 Calibration · Live Demographic Data</div>
+          <div class="badge badge-blue">Walk-Forward Backtesting · Ensemble Weights</div>
+        </div>
+        <div class="panel-body"></div>
+      </div>
+
+      <!-- Model comparison table -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">📋 Model Prediction Table</div>
+          <div style="display:flex;gap:6px;align-items:center">
+            <div class="badge badge-blue">Ensemble · Logistic · ARIMA · Holt-Winters · Cohort</div>
+            <button class="btn-export" id="export-forecast-csv" onclick="exportForecast('csv')">⬇ CSV</button>
+            <button class="btn-export" id="export-forecast-json" onclick="exportForecast('json')">⬇ JSON</button>
+          </div>
+        </div>
+        <div class="panel-body no-pad" style="overflow-x:auto">
+          <div style="padding:10px 18px">
+            <div class="prediction-row header">
+              <span>Year</span>
+              <span>Ensemble</span>
+              <span>ARIMA</span>
+              <span>Holt-Winters</span>
+              <span>Confidence</span>
+            </div>
+          </div>
+          <div id="prediction-table" style="padding:0 18px;max-height:300px;overflow-y:auto"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE: SCENARIOS -->
+    <div class="page" id="page-scenarios">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">📐 Scenario Planner · Cohort-Component Method (C++)</div>
+          <div class="controls">
+            <div class="country-search-wrap" id="scenario-country-wrap">
+              <input class="country-search-input" id="scenario-country-search" placeholder="🔍 Search country…" autocomplete="off" value="🌍 World">
+              <input type="hidden" id="scenario-country" value="WLD">
+              <div class="country-dropdown" id="scenario-country-dd"></div>
+            </div>
+            <label style="color:var(--text-2);font-size:11px;font-family:var(--mono)">Years:</label>
+            <div class="range-group">
+              <input type="range" min="10" max="100" value="50" id="scenario-horizon" oninput="document.getElementById('sc-horizon-val').textContent=this.value+'yr'">
+              <span id="sc-horizon-val" style="font-family:var(--mono);font-size:12px;color:var(--accent)">50yr</span>
+            </div>
+            <button class="btn active" onclick="loadScenarios()">Compute</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="chart-wrap" style="height:350px">
+            <canvas id="scenario-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="panel" id="sc-optimistic">
+          <div class="panel-header"><div class="panel-title" style="color:var(--accent-2)">✓ Optimistic</div></div>
+          <div class="panel-body" id="sc-opt-body"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+        <div class="panel" id="sc-baseline">
+          <div class="panel-header"><div class="panel-title" style="color:var(--accent-4)">— Baseline</div></div>
+          <div class="panel-body" id="sc-base-body"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+        <div class="panel" id="sc-pessimistic">
+          <div class="panel-header"><div class="panel-title" style="color:var(--accent-3)">✕ Pessimistic</div></div>
+          <div class="panel-body" id="sc-pess-body"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+      </div>
+
+      <!-- Rate Projections -->
+      <div class="panel">
+        <div class="panel-header"><div class="panel-title">📈 Rate Projections by Scenario</div></div>
+        <div class="panel-body">
+          <div class="tabs" id="rate-tabs">
+            <div class="tab active" onclick="showRateTab('birth_rate')">Birth Rate</div>
+            <div class="tab" onclick="showRateTab('death_rate')">Death Rate</div>
+            <div class="tab" onclick="showRateTab('fertility_rate')">Fertility</div>
+            <div class="tab" onclick="showRateTab('life_expectancy')">Life Expectancy</div>
+          </div>
+          <div style="padding:18px">
+            <div class="chart-wrap" style="height:250px">
+              <canvas id="rate-chart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE: DEMOGRAPHIC TRANSITION -->
+    <div class="page" id="page-demographic">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">🧬 Demographic Transition Index (C++ Engine)</div>
+          <div class="controls">
+            <div class="country-search-wrap" id="dti-country-wrap">
+              <input class="country-search-input" id="dti-country-search" placeholder="🔍 Search country…" autocomplete="off" value="🌍 World">
+              <input type="hidden" id="dti-country" value="WLD">
+              <div class="country-dropdown" id="dti-country-dd"></div>
+            </div>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="grid-2">
+            <div>
+              <div id="dti-gauge-container" style="text-align:center">
+                <canvas id="dti-gauge-chart" width="300" height="200"></canvas>
+              </div>
+              <div class="grid-2" style="gap:12px;margin-top:16px" id="dti-metrics"></div>
+            </div>
+            <div>
+              <div style="margin-bottom:12px;font-family:var(--mono);font-size:11px;color:var(--text-2);letter-spacing:1px;text-transform:uppercase">DTI Stage Model</div>
+              <div id="dti-stage-visual" style="display:flex;flex-direction:column;gap:8px"></div>
+              <div style="margin-top:20px;padding:14px;background:var(--surface);border-radius:var(--r-sm);font-size:13px;color:var(--text-1)" id="dti-interpretation"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header"><div class="panel-title">📊 Multi-Country DTI Comparison</div></div>
+        <div class="panel-body">
+          <div class="chart-wrap" style="height:300px">
+            <canvas id="dti-compare-chart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE: EXPLORER -->
+    <div class="page" id="page-explorer">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">🔍 Data Explorer · World Bank + REST Countries</div>
+          <div class="controls">
+            <div class="country-search-wrap">
+              <input class="country-search-input" id="explorer-iso3-search" placeholder="🔍 Country…" autocomplete="off" value="🇮🇳 India" style="width:180px">
+              <input type="hidden" id="explorer-iso3" value="IND">
+              <div class="country-dropdown" id="explorer-iso3-dd"></div>
+            </div>
+            <button class="btn active" onclick="loadCountryDetail()">Load Country</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="tabs">
+            <div class="tab active" data-exptab="vitals" onclick="switchExpTab('vitals')">Vitals</div>
+            <div class="tab" data-exptab="population" onclick="switchExpTab('population')">Population</div>
+            <div class="tab" data-exptab="fertility" onclick="switchExpTab('fertility')">Fertility</div>
+            <div class="tab" data-exptab="mortality" onclick="switchExpTab('mortality')">Mortality</div>
+            <div class="tab" data-exptab="economics" onclick="switchExpTab('economics')">Economics</div>
+            <div class="tab" data-exptab="urban" onclick="switchExpTab('urban')">Urbanization</div>
+          </div>
+          <div class="tab-content active" id="exptab-vitals">
+            <div class="grid-4" id="vitals-cards"></div>
+          </div>
+          <div class="tab-content" id="exptab-population">
+            <div class="chart-wrap" style="height:300px"><canvas id="exp-pop-chart"></canvas></div>
+          </div>
+          <div class="tab-content" id="exptab-fertility">
+            <div class="chart-wrap" style="height:300px"><canvas id="exp-fertility-chart"></canvas></div>
+          </div>
+          <div class="tab-content" id="exptab-mortality">
+            <div class="chart-wrap" style="height:300px"><canvas id="exp-mortality-chart"></canvas></div>
+          </div>
+          <div class="tab-content" id="exptab-economics">
+            <div class="chart-wrap" style="height:300px"><canvas id="exp-gdp-chart"></canvas></div>
+          </div>
+          <div class="tab-content" id="exptab-urban">
+            <div class="chart-wrap" style="height:300px"><canvas id="exp-urban-chart"></canvas></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE: RANKINGS -->
+    <div class="page" id="page-rankings">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">🏆 Global Rankings · Real-Time Data</div>
+          <div style="display:flex;gap:6px">
+            <button class="btn-export" onclick="exportTable('rankings-tbody','rankings')">⬇ CSV</button>
+            <button class="btn-export" onclick="exportTable('rankings-tbody','rankings','json')">⬇ JSON</button>
+          </div>
+          <div class="controls">
+            <select class="select" id="rank-indicator" onchange="loadRankings()">
+              <option value="population">Population</option>
+              <option value="birth_rate">Birth Rate</option>
+              <option value="death_rate">Death Rate</option>
+              <option value="fertility_rate">Fertility Rate</option>
+              <option value="life_expectancy">Life Expectancy</option>
+              <option value="gdp_per_capita">GDP per Capita</option>
+              <option value="pop_density">Population Density</option>
+              <option value="urban_population">Urbanization %</option>
+              <option value="pop_growth">Growth Rate %</option>
+            </select>
+            <select class="select" id="rank-dir" onchange="loadRankings()">
+              <option value="desc">Highest First</option>
+              <option value="asc">Lowest First</option>
+            </select>
+            <input class="input" id="rank-limit" value="50" style="width:60px" type="number" min="5" max="200" onchange="loadRankings()">
+          </div>
+        </div>
+        <div class="panel-body no-pad" style="max-height:600px;overflow-y:auto">
+          <table class="data-table" id="rankings-table">
+            <thead><tr><th>#</th><th>Country</th><th>ISO3</th><th>Value</th><th>Bar</th></tr></thead>
+            <tbody id="rankings-tbody">
+              <tr><td colspan="5"><div class="loading"><div class="spinner"></div> Loading...</div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ============================================================
+// CONFIG & STATE
+// ============================================================
+const API = 'http://localhost:8765';
+const COLORS = ['#4f7eff','#00e5c4','#ff6b6b','#f5a623','#a855f7','#22d3ee','#fb923c','#84cc16','#f43f5e','#14b8a6'];
+const CLUSTER_COLORS = ['#4f7eff','#00e5c4','#ff6b6b','#f5a623','#a855f7','#22d3ee','#fb923c','#84cc16','#f43f5e','#14b8a6'];
+
+let charts = {};
+let globeScene, globeRenderer, globeCamera, globeGlobe, globeAutoRotate = true;
+let globeRAF, globeMouseDown = false, globeLastMouse = {x:0,y:0};
+let worldPopBase = 8045311447;
+let worldPopYear2023 = 8045311447;
+let birthsPerSec = 4.3, deathsPerSec = 1.8;
+let rtInterval, rtSparkData = [];
+let scenarioData = null, currentRateMetric = 'birth_rate';
+let mapData = {}, mapGeoJSON = null, mapProjection = null, mapSvgSel = null;
+let countryMeta = {};
+
+// ============================================================
+// UTILITIES
+// ============================================================
+function fmt(n, decimals=0) {
+  if (n == null || isNaN(n)) return '—';
+  if (Math.abs(n) >= 1e9) return (n/1e9).toFixed(2) + 'B';
+  if (Math.abs(n) >= 1e6) return (n/1e6).toFixed(2) + 'M';
+  if (Math.abs(n) >= 1e3) return (n/1e3).toFixed(1) + 'K';
+  return n.toFixed(decimals);
+}
+
+function fmtPop(n) {
+  if (!n) return '—';
+  if (n >= 1e9) return (n/1e9).toFixed(3) + 'B';
+  if (n >= 1e6) return (n/1e6).toFixed(2) + 'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1) + 'K';
+  return Math.round(n).toString();
+}
+
+function fmtLive(n) {
+  return Math.round(n).toLocaleString();
+}
+
+async function apiFetch(path) {
+  try {
+    const r = await fetch(API + path);
+    if (!r.ok) throw new Error(r.statusText);
+    return await r.json();
+  } catch(e) {
+    console.error('API Error:', path, e);
+    return null;
+  }
+}
+
+function destroyChart(id) {
+  if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+}
+
+function makeChart(id, config) {
+  destroyChart(id);
+  const ctx = document.getElementById(id);
+  if (!ctx) return null;
+  charts[id] = new Chart(ctx, config);
+  return charts[id];
+}
+
+// ============================================================
+// NAVIGATION
+// ============================================================
+document.querySelectorAll('.nav-item').forEach(item => {
+  item.addEventListener('click', () => {
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    item.classList.add('active');
+    const page = item.dataset.page;
+    document.getElementById('page-' + page).classList.add('active');
+    onPageLoad(page);
+  });
+});
+
+const pageLoaded = {};
+function onPageLoad(page) {
+  // Rankings always reloads (countryMeta may finish loading after first visit)
+  if (page === 'rankings') { loadRankings(); return; }
+  if (!pageLoaded[page]) {
+    pageLoaded[page] = true;
+    if (page === 'map') initMap();
+    if (page === 'globe') initGlobe();
+    if (page === 'clusters') loadClusters();
+    if (page === 'forecast') loadForecast();
+    if (page === 'scenarios') loadScenarios();
+    if (page === 'demographic') loadDTI();
+    if (page === 'compare') loadComparison();
+    if (page === 'explorer') loadCountryDetail();
+  }
+}
+
+// ============================================================
+// STATUS CHECK
+// ============================================================
+async function checkStatus() {
+  const s = await apiFetch('/api/status');
+  if (s) {
+    const dot = document.getElementById('api-status-dot');
+    dot.className = 'status-dot ok';
+    document.getElementById('api-status-text').textContent = 'API Online';
+    const cppDot = document.getElementById('cpp-dot');
+    cppDot.className = 'status-dot ' + (s.cpp_engine ? 'ok' : 'warn');
+    document.getElementById('cpp-status').textContent = s.cpp_engine ? 'C++ ✓' : 'C++ Fallback';
+  } else {
+    document.getElementById('api-status-dot').className = 'status-dot err';
+    document.getElementById('api-status-text').textContent = 'API Offline';
+  }
+}
+
+// ============================================================
+// DASHBOARD
+// ============================================================
+let chartType = 'line';
+function setChartType(t) {
+  chartType = t;
+  ['line','bar','area'].forEach(x => document.getElementById('chart-'+x+'-btn').classList.toggle('active', x===t));
+  if (charts['world-pop-chart']) renderWorldPopChart(charts['world-pop-chart'].data._raw);
+}
+
+async function loadDashboard() {
+  const data = await apiFetch('/api/dashboard');
+  if (!data) return;
+
+  // Metrics
+  const latestPop = data.latest_world_pop || 0;
+  worldPopBase = latestPop;
+  document.getElementById('m-world-pop').textContent = fmtPop(latestPop);
+  document.getElementById('m-births').textContent = '~140M';
+  document.getElementById('m-deaths').textContent = '~58M';
+  document.getElementById('m-countries').textContent = data.total_countries || '—';
+  document.getElementById('m-gini').textContent = data.population_gini ? data.population_gini.toFixed(3) : '—';
+  document.getElementById('world-pop-live').textContent = fmtPop(latestPop);
+
+  const growthRates = data.growth_rates || [];
+  if (growthRates.length > 0) {
+    const latestGR = growthRates[growthRates.length - 1];
+    document.getElementById('m-world-growth').textContent = `▲ ${latestGR.rate.toFixed(3)}% / yr`;
+  }
+
+  // World pop chart
+  renderWorldPopChart(data.world_time_series || []);
+
+  // Regional chart
+  const regional = data.regional_breakdown || [];
+  makeChart('regional-chart', {
+    type: 'doughnut',
+    data: {
+      labels: regional.map(r => r.region),
+      datasets: [{
+        data: regional.map(r => r.population),
+        backgroundColor: COLORS,
+        borderWidth: 2,
+        borderColor: '#05070f',
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'right', labels: { color: '#b0bdd8', font: { family: 'DM Sans', size: 11 }, padding: 10 } },
+        tooltip: { callbacks: { label: (c) => ` ${c.label}: ${fmtPop(c.raw)}` } }
+      }
+    }
+  });
+
+  // Growth rate chart
+  const grs = data.growth_rates || [];
+  makeChart('growth-rate-chart', {
+    type: 'line',
+    data: {
+      labels: grs.map(r => r.year),
+      datasets: [{
+        label: 'Growth Rate %',
+        data: grs.map(r => r.rate),
+        borderColor: '#00e5c4',
+        backgroundColor: 'rgba(0,229,196,0.05)',
+        fill: true,
+        tension: 0.4,
+        pointRadius: 0,
+        borderWidth: 2,
+      }]
+    },
+    options: defaultChartOpts({ y: { title: { display: true, text: '% per year', color: '#6b7ba0' } } })
+  });
+
+  // Top 20 table
+  const top20 = data.top20_by_population || [];
+  const totalPop = top20.reduce((s, r) => s + (r.value || 0), 0);
+  const tbody = document.getElementById('top20-body');
+  tbody.innerHTML = top20.map((r, i) => {
+    const pct = totalPop ? (r.value / totalPop * 100).toFixed(1) : 0;
+    const barW = Math.round(pct * 3);
+    const meta = countryMeta[r.iso3] || {};
+    const flag = meta.flag_emoji ? meta.flag_emoji + ' ' : '';
+    return `<tr>
+      <td class="rank">${i+1}</td>
+      <td class="country-name">${flag}${r.country}</td>
+      <td><span class="badge badge-blue">${r.iso3}</span></td>
+      <td style="font-family:var(--mono)">${fmtPop(r.value)}</td>
+      <td style="font-family:var(--mono);color:var(--accent)">${pct}%</td>
+      <td><div class="bar-cell"><div class="mini-bar" style="width:${barW}px"></div></div></td>
+    </tr>`;
+  }).join('');
+
+  // Insights
+  const insights = [
+    { icon: '📈', title: 'Population Momentum', desc: 'World population added 1 billion people in just 11 years (2011→2022), reflecting demographic momentum from high fertility rates in previous decades.' },
+    { icon: '🌍', title: 'Africa Rising', desc: 'Sub-Saharan Africa is projected to account for more than half of global population growth by 2050, with Nigeria expected to become the world\'s 3rd most populous nation.' },
+    { icon: '🏙️', title: 'Urban Shift', desc: 'For the first time in history, more than 55% of the world\'s population lives in urban areas. This number is projected to reach 68% by 2050.' },
+  ];
+  document.getElementById('insights-grid').innerHTML = insights.map(i => `
+    <div class="insight-card">
+      <div class="insight-icon">${i.icon}</div>
+      <div class="insight-text">
+        <div class="insight-title">${i.title}</div>
+        <div class="insight-desc">${i.desc}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderWorldPopChart(rawData) {
+  const labels = rawData.map(r => r.year);
+  const values = rawData.map(r => r.value);
+  const isArea = chartType === 'area';
+  const type = chartType === 'area' ? 'line' : chartType;
+
+  const dataset = {
+    label: 'World Population',
+    data: values,
+    borderColor: '#4f7eff',
+    backgroundColor: isArea ? 'rgba(79,126,255,0.12)' : 'rgba(79,126,255,0.7)',
+    fill: isArea,
+    tension: 0.4,
+    pointRadius: 0,
+    borderWidth: 2,
+  };
+  dataset._raw = rawData; // store for re-render
+
+  const chart = makeChart('world-pop-chart', {
+    type, data: { labels, datasets: [dataset] },
+    options: {
+      ...defaultChartOpts({ y: { callbacks: { label: (c) => fmtPop(c.raw) } } }),
+      plugins: { tooltip: { callbacks: { label: (c) => ` ${fmtPop(c.raw)}` } } }
+    }
+  });
+  if (chart) chart.data._raw = rawData;
+}
+
+function defaultChartOpts(extra = {}) {
+  return {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { labels: { color: '#b0bdd8', font: { family: 'DM Sans', size: 11 }, boxWidth: 10 } },
+      tooltip: { backgroundColor: '#0f1525', borderColor: 'rgba(100,130,255,0.3)', borderWidth: 1 }
+    },
+    scales: {
+      x: { grid: { color: 'rgba(255,255,255,0.03)' }, ticks: { color: '#6b7ba0', font: { family: 'Space Mono', size: 10 } } },
+      y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#6b7ba0', font: { family: 'Space Mono', size: 10 }, callback: (v) => fmt(v) }, ...extra.y }
+    }
+  };
+}
+
+// ============================================================
+// REALTIME
+// ============================================================
+function initRealtime() {
+  const startDate = new Date(2024, 0, 1);
+  const now = new Date();
+  const secondsElapsed = (now - startDate) / 1000;
+  
+  let pop = worldPopBase + (birthsPerSec - deathsPerSec) * secondsElapsed;
+  let startTime = Date.now();
+  let startPop = pop;
+
+  const rtSpark = makeChart('rt-sparkline', {
+    type: 'line',
+    data: {
+      labels: Array.from({length: 60}, (_, i) => i + 's'),
+      datasets: [{
+        label: 'Population',
+        data: Array(60).fill(null),
+        borderColor: '#00e5c4',
+        backgroundColor: 'rgba(0,229,196,0.05)',
+        fill: true,
+        tension: 0.4,
+        pointRadius: 0,
+        borderWidth: 1.5,
+      }]
+    },
+    options: { ...defaultChartOpts(), animation: false, plugins: { legend: { display: false } } }
+  });
+
+  function tick() {
+    const elapsed = (Date.now() - startTime) / 1000;
+    pop = startPop + (birthsPerSec - deathsPerSec) * elapsed;
+
+    const todayStart = new Date(); todayStart.setHours(0,0,0,0);
+    const todaySec = (Date.now() - todayStart.getTime()) / 1000;
+    const birthsToday = Math.round(birthsPerSec * todaySec);
+    const deathsToday = Math.round(deathsPerSec * todaySec);
+
+    document.getElementById('live-counter').textContent = fmtLive(pop);
+    document.getElementById('rt-pop').textContent = fmtPop(pop);
+    document.getElementById('rt-births').textContent = '+' + fmtLive(birthsToday);
+    document.getElementById('rt-deaths').textContent = fmtLive(deathsToday);
+    document.getElementById('rt-net').textContent = '+' + fmtLive(birthsToday - deathsToday);
+    document.getElementById('rt-births-sec').textContent = birthsPerSec.toFixed(1);
+    document.getElementById('live-births').textContent = '+' + birthsPerSec.toFixed(1);
+    document.getElementById('live-deaths').textContent = '-' + deathsPerSec.toFixed(1);
+    document.getElementById('world-pop-live').textContent = fmtPop(pop);
+
+    // Sparkline
+    rtSparkData.push(pop);
+    if (rtSparkData.length > 60) rtSparkData.shift();
+    if (rtSpark) {
+      rtSpark.data.datasets[0].data = rtSparkData;
+      rtSpark.update('none');
+    }
+  }
+
+  clearInterval(rtInterval);
+  rtInterval = setInterval(tick, 1000);
+  tick();
+
+  // Milestones
+  const milestones = [
+    { label: '1 Billion', year: 1804, pop: 1e9 },
+    { label: '2 Billion', year: 1927, pop: 2e9 },
+    { label: '4 Billion', year: 1974, pop: 4e9 },
+    { label: '8 Billion', year: 2022, pop: 8e9 },
+  ];
+
+  document.getElementById('milestones-grid').innerHTML = milestones.map(m => `
+    <div class="metric-card">
+      <div class="metric-label">Milestone: ${m.label}</div>
+      <div class="metric-value" style="font-size:20px">${m.year}</div>
+      <div class="metric-sub">Year reached</div>
+      <div class="metric-change" style="color:var(--accent)">${(m.pop/1e9).toFixed(0)}B people</div>
+    </div>
+  `).join('');
+}
+
+// ============================================================
+// MAP (D3 Choropleth)
+// ============================================================
+async function initMap() {
+  const loading = document.getElementById('map-loading');
+  try {
+    // Load GeoJSON
+    const geoResp = await fetch('https://raw.githubusercontent.com/holtzy/D3-graph-gallery/master/DATA/world.geojson');
+    mapGeoJSON = await geoResp.json();
+  } catch(e) {
+    // Fallback: simple world outlines
+    loading.innerHTML = '<div style="color:var(--accent-3);font-family:var(--mono);font-size:12px">GeoJSON unavailable. Map requires network.</div>';
+    return;
+  }
+
+  const container = document.getElementById('map-container');
+  const w = container.clientWidth || 900;
+  const h = 420;
+
+  mapProjection = d3.geoNaturalEarth1()
+    .scale(w / 6.5)
+    .translate([w / 2, h / 2]);
+
+  const path = d3.geoPath().projection(mapProjection);
+  mapSvgSel = d3.select('#map-svg')
+    .attr('width', w).attr('height', h);
+
+  const g = mapSvgSel.append('g').attr('class', 'map-g');
+
+  g.selectAll('.country-path')
+    .data(mapGeoJSON.features)
+    .enter().append('path')
+    .attr('class', 'country-path')
+    .attr('d', path)
+    .attr('data-iso', d => d.id)
+    .on('click', (e, d) => onMapCountryClick(d.id, d.properties.name))
+    .on('mouseover', (e, d) => showMapTooltip(e, d))
+    .on('mouseout', () => hideTooltip());
+
+  // Zoom/pan
+  const zoom = d3.zoom()
+    .scaleExtent([0.5, 8])
+    .on('zoom', (event) => g.attr('transform', event.transform));
+  mapSvgSel.call(zoom);
+
+  loading.style.display = 'none';
+  updateMap();
+}
+
+async function updateMap() {
+  const indicator = document.getElementById('map-indicator').value;
+  const year = document.getElementById('map-year').value;
+  const cacheKey = `map_${indicator}_${year}`;
+
+  let records = mapData[cacheKey];
+  if (!records) {
+    const resp = await apiFetch(`/api/indicator?indicator=${indicator}&country=all&start=${year}&end=${year}`);
+    records = resp ? resp.records : [];
+    mapData[cacheKey] = records;
+  }
+
+  if (!mapSvgSel) return;
+
+  const byISO = {};
+  records.forEach(r => { if (r.iso3 && r.value != null) byISO[r.iso3] = r.value; });
+
+  const vals = Object.values(byISO).filter(v => v > 0);
+  if (!vals.length) return;
+
+  const maxVal = Math.max(...vals);
+  const minVal = Math.min(...vals);
+
+  const colorScale = d3.scaleSequential()
+    .domain([minVal, maxVal])
+    .interpolator(d3.interpolateYlOrRd);
+
+  mapSvgSel.selectAll('.country-path')
+    .attr('fill', d => {
+      const iso = d.id;
+      const v = byISO[iso];
+      if (v == null) return '#1a2340';
+      return colorScale(v);
+    });
+
+  // Legend
+  const legendEl = document.getElementById('map-legend');
+  legendEl.innerHTML = `
+    <div style="font-family:var(--mono);font-size:10px;color:var(--text-2);margin-bottom:8px">${indicator.toUpperCase()} · ${year}</div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <span style="font-family:var(--mono);font-size:10px;color:var(--text-2)">${fmt(minVal)}</span>
+      <div style="flex:1;height:10px;background:linear-gradient(90deg,#ffffb2,#fd8d3c,#bd0026);border-radius:2px"></div>
+      <span style="font-family:var(--mono);font-size:10px;color:var(--text-2)">${fmt(maxVal)}</span>
+    </div>
+  `;
+}
+
+function showMapTooltip(e, d) {
+  const iso = d.id;
+  const indicator = document.getElementById('map-indicator').value;
+  const year = document.getElementById('map-year').value;
+  const cacheKey = `map_${indicator}_${year}`;
+  const records = mapData[cacheKey] || [];
+  const rec = records.find(r => r.iso3 === iso);
+
+  const tt = document.getElementById('tooltip');
+  document.getElementById('tt-title').textContent = d.properties.name;
+  document.getElementById('tt-body').innerHTML = rec ? `
+    <div class="tooltip-row"><span>${indicator}</span><span class="tooltip-val">${fmt(rec.value, 2)}</span></div>
+    <div class="tooltip-row"><span>Year</span><span class="tooltip-val">${year}</span></div>
+  ` : `<div style="color:var(--text-2);font-size:11px">No data</div>`;
+  tt.style.display = 'block';
+  tt.style.left = (e.pageX + 12) + 'px';
+  tt.style.top = (e.pageY - 30) + 'px';
+}
+
+function hideTooltip() {
+  document.getElementById('tooltip').style.display = 'none';
+}
+
+async function onMapCountryClick(iso3, name) {
+  const panel = document.getElementById('map-country-panel');
+  panel.innerHTML = `<div class="loading"><div class="spinner"></div></div>`;
+  const resp = await apiFetch(`/api/indicator?indicator=population&country=${iso3}&start=2010&end=2023`);
+  if (!resp || !resp.records.length) { panel.innerHTML = '<div style="color:var(--text-2)">No data</div>'; return; }
+  const latest = resp.records.sort((a,b) => b.year - a.year)[0];
+  const _mapMeta = countryMeta[iso3] || {};
+  panel.innerHTML = `
+    <div style="font-size:18px;font-weight:700;margin-bottom:12px">${_mapMeta.flag_emoji||''} ${name}</div>
+    <div class="grid-2" style="gap:10px">
+      <div class="metric-card"><div class="metric-label">ISO3</div><div style="font-family:var(--mono);font-size:20px;color:var(--accent)">${iso3}</div></div>
+      <div class="metric-card teal"><div class="metric-label">Population</div><div style="font-family:var(--mono);font-size:20px">${fmtPop(latest.value)}</div></div>
+    </div>
+    <div style="margin-top:12px">
+      <button class="btn" onclick="document.getElementById('explorer-iso3').value='${iso3}';document.querySelector('[data-page=explorer]').click()">View Full Profile →</button>
+    </div>
+  `;
+}
+
+// ============================================================
+// 3D GLOBE (Three.js)
+// ============================================================
+function initGlobe() {
+  const canvas = document.getElementById('globe-canvas');
+  const w = canvas.parentElement.clientWidth || 900;
+  const h = 400;
+  canvas.width = w; canvas.height = h;
+
+  globeScene = new THREE.Scene();
+  globeCamera = new THREE.PerspectiveCamera(45, w/h, 0.1, 1000);
+  globeCamera.position.z = 2.5;
+
+  globeRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  globeRenderer.setSize(w, h);
+  globeRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  globeRenderer.setClearColor(0x000000, 0);
+
+  // Globe geometry
+  const geo = new THREE.SphereGeometry(1, 64, 64);
+  
+  // Create gradient texture for the globe
+  const texCanvas = document.createElement('canvas');
+  texCanvas.width = 1024; texCanvas.height = 512;
+  const ctx2d = texCanvas.getContext('2d');
+  
+  // Deep ocean color
+  ctx2d.fillStyle = '#0a1628';
+  ctx2d.fillRect(0, 0, 1024, 512);
+  
+  // Add some grid lines to simulate lat/lon
+  ctx2d.strokeStyle = 'rgba(79,126,255,0.15)';
+  ctx2d.lineWidth = 0.5;
+  for (let i = 0; i <= 18; i++) {
+    const y = (i / 18) * 512;
+    ctx2d.beginPath(); ctx2d.moveTo(0, y); ctx2d.lineTo(1024, y); ctx2d.stroke();
+  }
+  for (let i = 0; i <= 36; i++) {
+    const x = (i / 36) * 1024;
+    ctx2d.beginPath(); ctx2d.moveTo(x, 0); ctx2d.lineTo(x, 512); ctx2d.stroke();
+  }
+
+  const texture = new THREE.CanvasTexture(texCanvas);
+  
+  const mat = new THREE.MeshPhongMaterial({
+    map: texture,
+    specular: new THREE.Color(0x333333),
+    shininess: 25,
+    transparent: true,
+    opacity: 0.95,
+  });
+
+  globeGlobe = new THREE.Mesh(geo, mat);
+  globeScene.add(globeGlobe);
+
+  // Atmosphere glow
+  const atmosGeo = new THREE.SphereGeometry(1.02, 32, 32);
+  const atmosMat = new THREE.MeshPhongMaterial({
+    color: 0x4f7eff,
+    transparent: true,
+    opacity: 0.08,
+    side: THREE.FrontSide,
+  });
+  globeScene.add(new THREE.Mesh(atmosGeo, atmosMat));
+
+  // Lights
+  const ambient = new THREE.AmbientLight(0x404060, 0.6);
+  globeScene.add(ambient);
+  const dirLight = new THREE.DirectionalLight(0x8899ff, 1.2);
+  dirLight.position.set(3, 2, 5);
+  globeScene.add(dirLight);
+  const backLight = new THREE.DirectionalLight(0x002244, 0.3);
+  backLight.position.set(-3, -2, -5);
+  globeScene.add(backLight);
+
+  // Stars
+  const starGeo = new THREE.BufferGeometry();
+  const stars = [];
+  for (let i = 0; i < 3000; i++) {
+    const r = 50;
+    stars.push((Math.random()-0.5)*r*2, (Math.random()-0.5)*r*2, (Math.random()-0.5)*r*2);
+  }
+  starGeo.setAttribute('position', new THREE.Float32BufferAttribute(stars, 3));
+  const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.05, transparent: true, opacity: 0.6 });
+  globeScene.add(new THREE.Points(starGeo, starMat));
+
+  // Add population markers (sample cities)
+  addGlobeMarkers();
+
+  // Controls
+  canvas.addEventListener('mousedown', e => { globeMouseDown = true; globeLastMouse = {x:e.clientX,y:e.clientY}; });
+  canvas.addEventListener('mouseup', () => globeMouseDown = false);
+  canvas.addEventListener('mousemove', e => {
+    if (!globeMouseDown) return;
+    const dx = (e.clientX - globeLastMouse.x) * 0.005;
+    const dy = (e.clientY - globeLastMouse.y) * 0.005;
+    globeGlobe.rotation.y += dx;
+    globeGlobe.rotation.x += dy;
+    globeLastMouse = {x:e.clientX, y:e.clientY};
+  });
+  canvas.addEventListener('wheel', e => {
+    globeCamera.position.z = Math.max(1.5, Math.min(5, globeCamera.position.z + e.deltaY * 0.002));
+  });
+
+  function animate() {
+    globeRAF = requestAnimationFrame(animate);
+    if (globeAutoRotate && !globeMouseDown) globeGlobe.rotation.y += 0.002;
+    globeRenderer.render(globeScene, globeCamera);
+  }
+  animate();
+
+  // Globe stats
+  document.getElementById('g-top-density').textContent = 'Monaco';
+  document.getElementById('g-fastest').textContent = 'Niger 3.8%';
+  document.getElementById('g-declining').textContent = '~30 Countries';
+}
+
+function addGlobeMarkers() {
+  // Major population centers as glowing points
+  const cities = [
+    {lat:28.6, lon:77.2, size:0.035, name:'New Delhi'},  // India
+    {lat:23.1, lon:113.2, size:0.032, name:'Guangzhou'},
+    {lat:31.2, lon:121.5, size:0.030, name:'Shanghai'},
+    {lat:6.5, lon:3.4, size:0.025, name:'Lagos'},
+    {lat:-23.5, lon:-46.6, size:0.028, name:'São Paulo'},
+    {lat:40.7, lon:-74.0, size:0.026, name:'New York'},
+    {lat:35.7, lon:139.7, size:0.028, name:'Tokyo'},
+    {lat:30.0, lon:31.2, size:0.022, name:'Cairo'},
+    {lat:55.8, lon:37.6, size:0.020, name:'Moscow'},
+    {lat:19.1, lon:72.9, size:0.028, name:'Mumbai'},
+  ];
+
+  cities.forEach(c => {
+    const phi = (90 - c.lat) * Math.PI / 180;
+    const theta = (c.lon + 180) * Math.PI / 180;
+    const geo = new THREE.SphereGeometry(c.size, 8, 8);
+    const mat = new THREE.MeshBasicMaterial({ color: 0x00e5c4 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.setFromSphericalCoords(1.02, phi, theta);
+    globeGlobe.add(mesh);
+
+    // Pulse ring
+    const ringGeo = new THREE.RingGeometry(c.size, c.size * 2, 16);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x00e5c4, transparent: true, opacity: 0.3, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.position.copy(mesh.position);
+    ring.lookAt(new THREE.Vector3(0,0,0));
+    globeGlobe.add(ring);
+  });
+}
+
+function setGlobeMode(mode) {
+  ['population','growth','density'].forEach(m => {
+    const btn = document.getElementById('globe-'+m+'-btn');
+    if (btn) btn.classList.toggle('active', m===mode);
+  });
+}
+
+function toggleGlobeAuto() { globeAutoRotate = !globeAutoRotate; }
+
+// ============================================================
+// COMPARE
+// ============================================================
+let compareChart = null, radarChart = null;
+
+async function loadComparison() {
+  const countries = document.getElementById('compare-countries').value.split(',').map(c=>c.trim());
+  const indicator = document.getElementById('compare-indicator').value;
+  const params = `countries=${countries.join(',')}&indicator=${indicator}&start=1960&end=2023`;
+  const resp = await apiFetch('/api/compare?' + params);
+  if (!resp) return;
+
+  const { data } = resp;
+  const allYears = [...new Set(Object.values(data).flat().map(r => r.year))].sort();
+
+  const legend = document.getElementById('compare-legend');
+  legend.innerHTML = countries.map((c, i) => {
+    const meta = countryMeta[c] || {};
+    const label = meta.name ? `${meta.flag_emoji||''} ${meta.name}` : c;
+    return `<div class="legend-item">
+      <div class="legend-dot" style="background:${COLORS[i%COLORS.length]}"></div>
+      <span>${label}</span>
+    </div>`;
+  }).join('');
+
+  destroyChart('compare-chart');
+  charts['compare-chart'] = new Chart(document.getElementById('compare-chart'), {
+    type: 'line',
+    data: {
+      labels: allYears,
+      datasets: countries.map((c, i) => ({
+        label: c,
+        data: allYears.map(y => {
+          const r = (data[c] || []).find(x => x.year === y);
+          return r ? r.value : null;
+        }),
+        borderColor: COLORS[i % COLORS.length],
+        backgroundColor: 'transparent',
+        tension: 0.3,
+        pointRadius: 0,
+        borderWidth: 2,
+        spanGaps: true,
+      }))
+    },
+    options: {
+      ...defaultChartOpts(),
+      plugins: { tooltip: { mode: 'index', intersect: false }, legend: { labels: { color: '#b0bdd8' } } }
+    }
+  });
+}
+
+async function loadRadar() {
+  const countries = document.getElementById('radar-countries').value.split(',').map(c=>c.trim());
+  const indicators = ['birth_rate','death_rate','fertility_rate','life_expectancy','urban_population'];
+
+  const fetchPromises = countries.map(iso =>
+    apiFetch(`/api/compare?countries=${iso}&indicator=${indicators.join(',')}&start=2020&end=2023`)
+  );
+
+  const results = await Promise.all(
+    indicators.map(ind => apiFetch(`/api/compare?countries=${countries.join(',')}&indicator=${ind}&start=2022&end=2022`))
+  );
+
+  // Build datasets per country
+  const countryValues = {};
+  countries.forEach(c => countryValues[c] = []);
+
+  // Normalize to 0-100 scale per indicator
+  const normValues = {};
+  for (let i = 0; i < indicators.length; i++) {
+    const resp = results[i];
+    if (!resp) continue;
+    const allVals = countries.flatMap(c => (resp.data[c] || []).map(r => r.value)).filter(v=>v!=null);
+    const minV = Math.min(...allVals), maxV = Math.max(...allVals);
+    countries.forEach(c => {
+      const rec = (resp.data[c] || [])[0];
+      const val = rec ? rec.value : null;
+      const norm = val != null && maxV !== minV ? (val - minV) / (maxV - minV) * 100 : 50;
+      if (!normValues[c]) normValues[c] = [];
+      normValues[c].push(norm);
+    });
+  }
+
+  destroyChart('radar-chart');
+  charts['radar-chart'] = new Chart(document.getElementById('radar-chart'), {
+    type: 'radar',
+    data: {
+      labels: indicators.map(s => s.replace(/_/g,' ').toUpperCase()),
+      datasets: countries.map((c, i) => ({
+        label: c,
+        data: normValues[c] || [],
+        borderColor: COLORS[i % COLORS.length],
+        backgroundColor: COLORS[i % COLORS.length] + '22',
+        pointBackgroundColor: COLORS[i % COLORS.length],
+        borderWidth: 2,
+      }))
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: { r: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { display: false }, pointLabels: { color: '#b0bdd8', font: { size: 10, family: 'Space Mono' } } } },
+      plugins: { legend: { labels: { color: '#b0bdd8' } } }
+    }
+  });
+}
+
+// ============================================================
+// CLUSTERS
+// ============================================================
+async function loadClusters() {
+  const k = parseInt(document.getElementById('cluster-k').value || 6);
+  const resp = await apiFetch(`/api/clusters?k=${k}`);
+  if (!resp || resp.error) return;
+
+  const clusters = resp.clusters || [];
+  renderClusterPlot(clusters, k);
+
+  // Table
+  const tbody = document.getElementById('cluster-tbody');
+  tbody.innerHTML = clusters.map(c => `
+    <tr>
+      <td class="country-name">${(countryMeta[c.iso3]?.flag_emoji||'')} ${c.country}</td>
+      <td><span class="badge" style="background:${CLUSTER_COLORS[c.cluster_id%CLUSTER_COLORS.length]}22;color:${CLUSTER_COLORS[c.cluster_id%CLUSTER_COLORS.length]};border:1px solid ${CLUSTER_COLORS[c.cluster_id%CLUSTER_COLORS.length]}44">C${c.cluster_id}</span></td>
+      <td style="font-family:var(--mono)">${c.score.toFixed(3)}</td>
+    </tr>
+  `).join('');
+
+  // Distribution chart
+  const dist = {};
+  clusters.forEach(c => { dist[c.cluster_id] = (dist[c.cluster_id]||0)+1; });
+  destroyChart('cluster-dist-chart');
+  charts['cluster-dist-chart'] = new Chart(document.getElementById('cluster-dist-chart'), {
+    type: 'bar',
+    data: {
+      labels: Object.keys(dist).map(k => `Cluster ${k}`),
+      datasets: [{
+        data: Object.values(dist),
+        backgroundColor: Object.keys(dist).map(k => CLUSTER_COLORS[k%CLUSTER_COLORS.length] + 'cc'),
+        borderColor: Object.keys(dist).map(k => CLUSTER_COLORS[k%CLUSTER_COLORS.length]),
+        borderWidth: 1,
+      }]
+    },
+    options: {
+      ...defaultChartOpts(),
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, ...defaultChartOpts().scales.y } }
+    }
+  });
+}
+
+function renderClusterPlot(clusters, k) {
+  const svg = d3.select('#cluster-svg');
+  svg.selectAll('*').remove();
+
+  const w = document.getElementById('cluster-svg').clientWidth || 800;
+  const h = 380;
+  svg.attr('viewBox', `0 0 ${w} ${h}`);
+
+  const xs = clusters.map(c => c.x), ys = clusters.map(c => c.y);
+  const xScale = d3.scaleLinear().domain([Math.min(...xs)-1, Math.max(...xs)+1]).range([40, w-40]);
+  const yScale = d3.scaleLinear().domain([Math.min(...ys)-1, Math.max(...ys)+1]).range([h-30, 20]);
+
+  // Axis
+  svg.append('line').attr('x1',40).attr('x2',w-40).attr('y1',h-30).attr('y2',h-30).attr('stroke','rgba(255,255,255,0.07)').attr('stroke-width',1);
+  svg.append('line').attr('x1',40).attr('x2',40).attr('y1',20).attr('y2',h-30).attr('stroke','rgba(255,255,255,0.07)').attr('stroke-width',1);
+
+  // Points
+  clusters.forEach(c => {
+    const col = CLUSTER_COLORS[c.cluster_id % CLUSTER_COLORS.length];
+    const g = svg.append('g').attr('transform', `translate(${xScale(c.x)},${yScale(c.y)})`);
+    g.append('circle').attr('r', 5).attr('fill', col).attr('opacity', 0.8).attr('stroke', col).attr('stroke-width', 1);
+    g.append('text').attr('x', 7).attr('y', 4).text(c.country).attr('fill', '#b0bdd8').attr('font-size', '9px').attr('font-family', 'Space Mono');
+  });
+
+  // Legend
+  for (let i = 0; i < k; i++) {
+    const col = CLUSTER_COLORS[i % CLUSTER_COLORS.length];
+    const g = svg.append('g').attr('transform', `translate(${w-120}, ${20 + i * 20})`);
+    g.append('circle').attr('r', 5).attr('fill', col).attr('opacity', 0.8);
+    g.append('text').attr('x', 10).attr('y', 4).text(`Cluster ${i}`).attr('fill', '#b0bdd8').attr('font-size', '10px').attr('font-family', 'Space Mono');
+  }
+}
+
+// ============================================================
+// FORECAST
+// ============================================================
+async function loadForecast() {
+  const iso3 = document.getElementById('forecast-country').value;
+  const horizon = parseInt(document.getElementById('forecast-horizon').value || 30);
+
+  // Show loading state
+  const tableEl = document.getElementById('prediction-table');
+  tableEl.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-2)">⏳ Running models + backtesting…</div>';
+
+  const resp = await apiFetch(`/api/predict?iso3=${iso3}&model=all&horizon=${horizon}`);
+  if (!resp || resp.error) {
+    tableEl.innerHTML = `<div style="color:var(--err);padding:10px">${(resp&&resp.error)||'Server error'}</div>`;
+    return;
+  }
+  _lastForecastData = resp;
+  updateURLState();
+
+  const hist  = resp.historical || [];
+  const preds = resp.predictions || {};
+  const cal   = resp.calibration || {};
+  const logistic   = preds.logistic    || [];
+  const arima      = preds.arima       || [];
+  const hw         = preds.holt_winters|| [];
+  const cohort     = preds.cohort      || [];
+  const ensemble   = preds.ensemble    || [];
+
+  // Use ensemble as primary display model (or logistic fallback)
+  const primary = ensemble.length ? ensemble : logistic;
+  const histYears  = hist.map(r => r.year);
+  const histVals   = hist.map(r => r.value);
+  const futYears   = primary.map(r => r.year);
+  const N = histYears.length;
+
+  destroyChart('forecast-chart');
+  charts['forecast-chart'] = new Chart(document.getElementById('forecast-chart'), {
+    type: 'line',
+    data: {
+      labels: [...histYears, ...futYears],
+      datasets: [
+        // CI band (upper)
+        {
+          label: '95% CI Upper',
+          data: [...Array(N).fill(null), ...primary.map(r => r.upper_bound)],
+          borderColor: 'rgba(0,229,196,0.15)',
+          backgroundColor: 'rgba(0,229,196,0.07)',
+          fill: '+1', borderWidth: 0, pointRadius: 0, tension: 0.4,
+        },
+        // CI band (lower)
+        {
+          label: '95% CI Lower',
+          data: [...Array(N).fill(null), ...primary.map(r => r.lower_bound)],
+          borderColor: 'rgba(0,229,196,0.15)',
+          fill: false, borderWidth: 0, pointRadius: 0, tension: 0.4,
+        },
+        // Historical
+        {
+          label: 'Historical',
+          data: [...histVals, ...Array(futYears.length).fill(null)],
+          borderColor: '#4f7eff',
+          backgroundColor: 'rgba(79,126,255,0.07)',
+          fill: true, tension: 0.3, pointRadius: 0, borderWidth: 2.5,
+        },
+        // Ensemble (primary)
+        {
+          label: ensemble.length ? 'Ensemble (weighted)' : 'Logistic Growth',
+          data: [...Array(N).fill(null), ...primary.map(r => r.predicted)],
+          borderColor: '#00e5c4',
+          tension: 0.4, pointRadius: 0, borderWidth: 2.5,
+        },
+        // Individual models (thinner)
+        ...(logistic.length && ensemble.length ? [{
+          label: 'Logistic (C++)',
+          data: [...Array(N).fill(null), ...logistic.map(r => r.predicted)],
+          borderColor: '#60a5fa', borderDash: [5,3],
+          tension: 0.4, pointRadius: 0, borderWidth: 1,
+        }] : []),
+        ...(arima.length ? [{
+          label: 'ARIMA (C++)',
+          data: [...Array(N).fill(null), ...arima.map(r => r.predicted)],
+          borderColor: '#f5a623', borderDash: [6,3],
+          tension: 0.4, pointRadius: 0, borderWidth: 1,
+        }] : []),
+        ...(hw.length ? [{
+          label: 'Holt-Winters (C++)',
+          data: [...Array(N).fill(null), ...hw.map(r => r.predicted)],
+          borderColor: '#a855f7', borderDash: [2,4],
+          tension: 0.4, pointRadius: 0, borderWidth: 1,
+        }] : []),
+        ...(cohort.length ? [{
+          label: 'Cohort-Component',
+          data: [...Array(N).fill(null), ...cohort.map(r => r.predicted)],
+          borderColor: '#fb923c', borderDash: [3,3],
+          tension: 0.4, pointRadius: 0, borderWidth: 1,
+        }] : []),
+      ]
+    },
+    options: {
+      ...defaultChartOpts(),
+      plugins: {
+        tooltip: { mode: 'index', intersect: false },
+        legend: { labels: { color: '#b0bdd8', filter: item => !item.text.includes('CI') } }
+      }
+    }
+  });
+
+  // Calibration panel
+  const calDiv = document.getElementById('forecast-calibration');
+  if (calDiv && Object.keys(cal).length) { const calBody = calDiv.querySelector('.panel-body');
+    const mw = cal.model_weights || {};
+    const rmse = cal.backtest_rmse || {};
+    const fmtW = k => mw[k] ? `${(mw[k]*100).toFixed(1)}%` : '—';
+    const fmtR = k => rmse[k] ? fmtPop(rmse[k]) : '—';
+    calBody.innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px">
+        <div class="metric-card"><div class="metric-label">Birth Rate</div><div style="font-family:var(--mono)">${cal.birth_rate?.toFixed(1)||'—'} ‰</div></div>
+        <div class="metric-card"><div class="metric-label">Death Rate</div><div style="font-family:var(--mono)">${cal.death_rate?.toFixed(1)||'—'} ‰</div></div>
+        <div class="metric-card"><div class="metric-label">Fertility (TFR)</div><div style="font-family:var(--mono)">${cal.fertility_rate?.toFixed(2)||'—'}</div></div>
+        <div class="metric-card"><div class="metric-label">Life Expectancy</div><div style="font-family:var(--mono)">${cal.life_expectancy?.toFixed(1)||'—'} yr</div></div>
+        <div class="metric-card"><div class="metric-label">Net Migration</div><div style="font-family:var(--mono)">${cal.net_migration ? fmtPop(cal.net_migration) : '—'}</div></div>
+        <div class="metric-card"><div class="metric-label">Carrying Capacity K</div><div style="font-family:var(--mono)">${fmtPop(cal.carrying_capacity)}</div></div>
+      </div>
+      <div style="font-size:11px;color:var(--text-2);font-family:var(--mono);margin-bottom:6px">MODEL WEIGHTS (backtest RMSE inverse)</div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">
+        ${['logistic','arima','holt_winters','cohort'].map(k => `
+          <div style="background:var(--bg-2);border-radius:6px;padding:8px;text-align:center">
+            <div style="font-size:10px;color:var(--text-2)">${k.replace('_',' ')}</div>
+            <div style="font-size:16px;font-family:var(--mono);color:var(--accent)">${fmtW(k)}</div>
+            <div style="font-size:9px;color:var(--text-3)">RMSE ${fmtR(k)}</div>
+          </div>`).join('')}
+      </div>`;
+    calDiv.style.display = 'block';
+
+    // Backtest validation chart
+    const btPanel = document.getElementById('forecast-backtest-panel');
+    const bts = cal.backtest_ts || [];
+    if (btPanel && bts.length) {
+      btPanel.style.display = 'block';
+      const badge = document.getElementById('backtest-folds-badge');
+      if (badge) badge.textContent = `${cal.n_folds||'?'} folds · last fold shown`;
+      destroyChart('backtest-chart');
+      const btLabels = bts.map(r => r.year);
+      charts['backtest-chart'] = new Chart(document.getElementById('backtest-chart'), {
+        type: 'line',
+        data: {
+          labels: btLabels,
+          datasets: [
+            { label: 'Actual', data: bts.map(r=>r.actual), borderColor:'#4f7eff', borderWidth:2.5, pointRadius:3, tension:0.2 },
+            { label: 'Logistic', data: bts.map(r=>r.logistic), borderColor:'#60a5fa', borderDash:[5,3], borderWidth:1.5, pointRadius:0, tension:0.3 },
+            { label: 'ARIMA',    data: bts.map(r=>r.arima),    borderColor:'#f5a623', borderDash:[6,3], borderWidth:1.5, pointRadius:0, tension:0.3 },
+            { label: 'H-W',      data: bts.map(r=>r.holt_winters), borderColor:'#a855f7', borderDash:[2,4], borderWidth:1.5, pointRadius:0, tension:0.3 },
+            { label: 'Cohort',   data: bts.map(r=>r.cohort),   borderColor:'#fb923c', borderDash:[3,3], borderWidth:1.5, pointRadius:0, tension:0.3 },
+          ]
+        },
+        options: { ...defaultChartOpts(), plugins: { tooltip:{mode:'index',intersect:false}, legend:{labels:{color:'#b0bdd8'}} } }
+      });
+    }
+  }
+
+  // Prediction table — use ensemble, fallback to logistic
+  const step = Math.max(1, Math.floor(primary.length / 15));
+  tableEl.innerHTML = primary.filter((_, i) => i % step === 0).map(r => {
+    const arimaPred   = (arima.find(a => a.year === r.year) || {}).predicted;
+    const hwPred      = (hw.find(h => h.year === r.year) || {}).predicted;
+    const cohortPred  = (cohort.find(c => c.year === r.year) || {}).predicted;
+    const conf = Math.round(r.confidence * 100);
+    return `<div class="prediction-row">
+      <span style="color:var(--accent)">${r.year}</span>
+      <span style="font-weight:600">${fmtPop(r.predicted)}</span>
+      <span style="color:var(--accent-4)">${arimaPred ? fmtPop(arimaPred) : '—'}</span>
+      <span style="color:var(--accent-5)">${hwPred ? fmtPop(hwPred) : '—'}</span>
+      <div><div class="confidence-bar"><div class="confidence-fill" style="width:${conf}%"></div></div><div style="font-size:9px;margin-top:2px;color:var(--text-2)">${conf}%</div></div>
+    </div>`;
+  }).join('');
+}
+
+// ============================================================
+// SCENARIOS
+// ============================================================
+async function loadScenarios() {
+  const iso3 = document.getElementById('scenario-country').value;
+  const horizon = parseInt(document.getElementById('scenario-horizon').value || 50);
+  const resp = await apiFetch(`/api/scenarios?iso3=${iso3}&horizon=${horizon}`);
+  if (!resp || resp.error) return;
+
+  scenarioData = resp;
+  const scenarios = resp.scenarios || {};
+
+  // Chart
+  const years = Array.from({length: horizon}, (_, i) => new Date().getFullYear() + i);
+
+  const datasets = [];
+  const configs = {
+    optimistic: { color: '#00e5c4', label: 'Optimistic' },
+    baseline: { color: '#f5a623', label: 'Baseline' },
+    pessimistic: { color: '#ff6b6b', label: 'Pessimistic' },
+  };
+
+  for (const [key, cfg] of Object.entries(configs)) {
+    const sc = scenarios[key];
+    if (!sc) continue;
+    const base = sc.base_indicators?.population || 1e7;
+    const birthRate = sc.rate_projections?.birth_rate || [];
+    const deathRate = sc.rate_projections?.death_rate || [];
+    const vals = [];
+    let P = base;
+    for (let i = 0; i < Math.min(birthRate.length, deathRate.length, horizon); i++) {
+      P += P * (birthRate[i] - deathRate[i]) / 1000;
+      vals.push(Math.max(0, P));
+    }
+    datasets.push({ label: cfg.label, data: vals, borderColor: cfg.color, backgroundColor: cfg.color+'22', fill: true, tension: 0.4, pointRadius: 0, borderWidth: 2 });
+  }
+
+  destroyChart('scenario-chart');
+  charts['scenario-chart'] = new Chart(document.getElementById('scenario-chart'), {
+    type: 'line',
+    data: { labels: years, datasets },
+    options: {
+      ...defaultChartOpts(),
+      plugins: { tooltip: { mode: 'index' }, legend: { labels: { color: '#b0bdd8' } } }
+    }
+  });
+
+  // Scenario panels
+  for (const [key, label] of [['optimistic','opt'], ['baseline','base'], ['pessimistic','pess']]) {
+    const sc = scenarios[key];
+    if (!sc) continue;
+    const cc = sc.cohort_component || {};
+    const bi = sc.base_indicators || {};
+    document.getElementById(`sc-${label}-body`).innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:8px;font-family:var(--mono);font-size:12px">
+        <div class="tooltip-row"><span>Base Population</span><span class="tooltip-val">${fmtPop(bi.population)}</span></div>
+        <div class="tooltip-row"><span>Birth Rate</span><span class="tooltip-val">${bi.birth_rate?.toFixed(1)||'—'}</span></div>
+        <div class="tooltip-row"><span>Death Rate</span><span class="tooltip-val">${bi.death_rate?.toFixed(1)||'—'}</span></div>
+        <div class="tooltip-row"><span>Fertility Rate</span><span class="tooltip-val">${bi.fertility_rate?.toFixed(2)||'—'}</span></div>
+        <div class="tooltip-row"><span>Life Expectancy</span><span class="tooltip-val">${bi.life_expectancy?.toFixed(1)||'—'}</span></div>
+        <div class="tooltip-row"><span>Projected Pop (${horizon}yr)</span><span class="tooltip-val" style="color:var(--accent-2)">${fmtPop(cc.final_population)}</span></div>
+        <div class="tooltip-row"><span>Avg Growth Rate</span><span class="tooltip-val">${cc.avg_growth_rate?.toFixed(3)||'—'}%</span></div>
+      </div>
+    `;
+  }
+
+  // Rate chart
+  showRateTab(currentRateMetric);
+}
+
+function showRateTab(metric) {
+  currentRateMetric = metric;
+  document.querySelectorAll('#rate-tabs .tab').forEach(t => t.classList.toggle('active', t.textContent.toLowerCase().replace(/\s/g,'_') === metric || t.textContent.toLowerCase() === metric.split('_')[0]));
+
+  if (!scenarioData) return;
+  const scenarios = scenarioData.scenarios || {};
+  const horizon = parseInt(document.getElementById('scenario-horizon').value || 50);
+  const years = Array.from({length: horizon}, (_, i) => new Date().getFullYear() + i);
+  const cfgs = {
+    optimistic: '#00e5c4', baseline: '#f5a623', pessimistic: '#ff6b6b'
+  };
+
+  destroyChart('rate-chart');
+  charts['rate-chart'] = new Chart(document.getElementById('rate-chart'), {
+    type: 'line',
+    data: {
+      labels: years,
+      datasets: Object.entries(cfgs).map(([key, color]) => ({
+        label: key,
+        data: (scenarios[key]?.rate_projections?.[metric] || []).slice(0, horizon),
+        borderColor: color,
+        tension: 0.4, pointRadius: 0, borderWidth: 2,
+      }))
+    },
+    options: { ...defaultChartOpts(), plugins: { legend: { labels: { color: '#b0bdd8' } } } }
+  });
+}
+
+// ============================================================
+// DEMOGRAPHIC TRANSITION
+// ============================================================
+async function loadDTI() {
+  const iso3 = document.getElementById('dti-country').value;
+  const resp = await apiFetch(`/api/demographic_transition?iso3=${iso3}`);
+  if (!resp || resp.error) return;
+
+  const score = resp.dti_score || 0;
+  const stage = resp.stage || 1;
+
+  // Gauge
+  destroyChart('dti-gauge-chart');
+  charts['dti-gauge-chart'] = new Chart(document.getElementById('dti-gauge-chart'), {
+    type: 'doughnut',
+    data: {
+      datasets: [{
+        data: [score, 100 - score],
+        backgroundColor: ['#4f7eff', 'rgba(255,255,255,0.05)'],
+        borderWidth: 0,
+        circumference: 180,
+        rotation: 270,
+      }]
+    },
+    options: {
+      responsive: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { enabled: false }
+      },
+      cutout: '75%',
+    },
+    plugins: [{
+      id: 'gaugeText',
+      afterDraw(chart) {
+        const { ctx, width, height } = chart;
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#4f7eff';
+        ctx.font = 'bold 32px Space Mono';
+        ctx.fillText(score.toFixed(1), width/2, height*0.8);
+        ctx.fillStyle = '#6b7ba0';
+        ctx.font = '11px Space Mono';
+        ctx.fillText('DTI SCORE / 100', width/2, height*0.92);
+        ctx.restore();
+      }
+    }]
+  });
+
+  // Metrics
+  const metricsEl = document.getElementById('dti-metrics');
+  metricsEl.innerHTML = [
+    { label: 'Natural Growth', val: resp.natural_growth?.toFixed(2) },
+    { label: 'Aging Index', val: resp.aging_index?.toFixed(1) },
+    { label: 'Dependency Ratio', val: resp.dependency_ratio_est?.toFixed(2) },
+    { label: 'Urban Pressure', val: resp.urbanization_pressure?.toFixed(3) },
+  ].map(m => `
+    <div class="metric-card">
+      <div class="metric-label">${m.label}</div>
+      <div style="font-family:var(--mono);font-size:18px;color:var(--text-0)">${m.val || '—'}</div>
+    </div>
+  `).join('');
+
+  // Stage visual
+  const stages = [
+    { n:1, name:'High Stationary', desc:'High birth & death rates', color:'#ff6b6b' },
+    { n:2, name:'Early Expanding', desc:'Death rate declining', color:'#f5a623' },
+    { n:3, name:'Late Expanding', desc:'Birth rate falling', color:'#4f7eff' },
+    { n:4, name:'Low Stationary', desc:'Low birth & death rates', color:'#00e5c4' },
+    { n:5, name:'Declining', desc:'Deaths > Births', color:'#a855f7' },
+  ];
+
+  document.getElementById('dti-stage-visual').innerHTML = stages.map(s => `
+    <div style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:6px;border:1px solid ${s.n===stage ? s.color+'66' : 'rgba(255,255,255,0.05)'};background:${s.n===stage ? s.color+'11' : 'transparent'}">
+      <div style="width:6px;height:6px;border-radius:50%;background:${s.color};${s.n===stage?'box-shadow:0 0 8px '+s.color:''}"></div>
+      <div style="flex:1">
+        <div style="font-size:12px;color:${s.n===stage?s.color:' var(--text-1)'};font-weight:${s.n===stage?700:400}">Stage ${s.n}: ${s.name}</div>
+        <div style="font-size:11px;color:var(--text-3)">${s.desc}</div>
+      </div>
+      ${s.n===stage ? '<span class="badge badge-blue">CURRENT</span>' : ''}
+    </div>
+  `).join('');
+
+  const stageDescs = {
+    1: 'This country exhibits high birth and death rates with slow population growth, typical of pre-industrial societies.',
+    2: 'Medical improvements are reducing death rates while birth rates remain high, causing rapid population growth.',
+    3: 'Urbanization and economic development are reducing birth rates, slowing population growth.',
+    4: 'Low birth and death rates with stable or slow-growing population — a hallmark of developed nations.',
+    5: 'Deaths exceed births, leading to population decline unless offset by immigration.',
+  };
+  document.getElementById('dti-interpretation').textContent = stageDescs[stage] || '';
+
+  // Multi-country DTI comparison
+  loadDTIComparison();
+}
+
+async function loadDTIComparison() {
+  const testCountries = ['NER','NGA','IND','CHN','BRA','DEU','JPN'];
+  const dtiScores = [];
+  const dtiLabels = [];
+
+  for (const iso of testCountries) {
+    const resp = await apiFetch(`/api/demographic_transition?iso3=${iso}`);
+    if (resp && !resp.error) {
+      dtiLabels.push(iso);
+      dtiScores.push(resp.dti_score || 0);
+    }
+  }
+
+  destroyChart('dti-compare-chart');
+  charts['dti-compare-chart'] = new Chart(document.getElementById('dti-compare-chart'), {
+    type: 'bar',
+    data: {
+      labels: dtiLabels,
+      datasets: [{
+        label: 'DTI Score',
+        data: dtiScores,
+        backgroundColor: dtiScores.map(s => {
+          if (s < 20) return '#ff6b6b';
+          if (s < 40) return '#f5a623';
+          if (s < 60) return '#4f7eff';
+          if (s < 80) return '#00e5c4';
+          return '#a855f7';
+        }),
+        borderRadius: 4,
+      }]
+    },
+    options: {
+      ...defaultChartOpts(),
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` DTI: ${c.raw.toFixed(1)}` } } },
+      scales: { y: { beginAtZero: true, max: 100, ...defaultChartOpts().scales.y } }
+    }
+  });
+}
+
+// ============================================================
+// DATA EXPLORER
+// ============================================================
+let expISO3 = 'IND', expCharts = {}, expData = null;
+
+async function loadCountryDetail() {
+  expISO3 = document.getElementById('explorer-iso3').value.toUpperCase();
+  const resp = await apiFetch(`/api/country/indicators?iso3=${expISO3}`);
+  if (!resp || !resp.indicators) return;
+
+  expData = resp.indicators;
+
+  // Vitals
+  const vitals = ['population','birth_rate','death_rate','fertility_rate','life_expectancy','gdp_per_capita','urban_population','net_migration'];
+  const vitalsEl = document.getElementById('vitals-cards');
+  vitalsEl.innerHTML = vitals.map(key => {
+    const ind = expData[key];
+    const val = ind?.latest;
+    const units = {
+      population: '', birth_rate: ' per 1K', death_rate: ' per 1K', fertility_rate: ' births/woman',
+      life_expectancy: ' years', gdp_per_capita: ' USD', urban_population: '%', net_migration: ''
+    };
+    return `
+      <div class="metric-card">
+        <div class="metric-label">${key.replace(/_/g,' ')}</div>
+        <div class="metric-value" style="font-size:20px">${val != null ? fmt(val, 2) : '—'}</div>
+        <div class="metric-sub">${units[key] || ''}</div>
+      </div>
+    `;
+  }).join('');
+
+  renderExpChart('pop-chart', 'population', '#4f7eff');
+  renderExpChart('fertility-chart', 'fertility_rate', '#00e5c4');
+  renderExpChart('mortality-chart', 'death_rate', '#ff6b6b');
+  renderExpChart('gdp-chart', 'gdp_per_capita', '#f5a623');
+  renderExpChart('urban-chart', 'urban_population', '#a855f7');
+}
+
+function renderExpChart(id, indicator, color) {
+  if (!expData || !expData[indicator]) return;
+  const series = expData[indicator].series || [];
+  destroyChart('exp-' + id);
+  charts['exp-' + id] = new Chart(document.getElementById('exp-' + id), {
+    type: 'line',
+    data: {
+      labels: series.map(r => r.year),
+      datasets: [{
+        label: indicator.replace(/_/g,' '),
+        data: series.map(r => r.value),
+        borderColor: color,
+        backgroundColor: color + '15',
+        fill: true, tension: 0.4, pointRadius: 2, borderWidth: 2,
+        pointBackgroundColor: color,
+      }]
+    },
+    options: defaultChartOpts()
+  });
+}
+
+function switchExpTab(tab) {
+  document.querySelectorAll('[data-exptab]').forEach(t => t.classList.toggle('active', t.dataset.exptab === tab));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  document.getElementById('exptab-' + tab).classList.add('active');
+
+  // Render chart when switching
+  if (expData) {
+    const chartMap = {
+      population: () => renderExpChart('pop-chart', 'population', '#4f7eff'),
+      fertility: () => renderExpChart('fertility-chart', 'fertility_rate', '#00e5c4'),
+      mortality: () => renderExpChart('mortality-chart', 'death_rate', '#ff6b6b'),
+      economics: () => renderExpChart('gdp-chart', 'gdp_per_capita', '#f5a623'),
+      urban: () => renderExpChart('urban-chart', 'urban_population', '#a855f7'),
+    };
+    if (chartMap[tab]) chartMap[tab]();
+  }
+}
+
+// ============================================================
+// RANKINGS
+// ============================================================
+async function loadRankings() {
+  const indicator = document.getElementById('rank-indicator').value;
+  const dir = document.getElementById('rank-dir').value;
+  const limit = parseInt(document.getElementById('rank-limit').value || 50);
+
+  const resp = await apiFetch(`/api/indicator?indicator=${indicator}&country=all&start=2022&end=2022`);
+  if (!resp || !Array.isArray(resp.records)) {
+    document.getElementById('rankings-tbody').innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-2);padding:40px">No data — check server connection</td></tr>';
+    return;
+  }
+
+  // Server already filters WB aggregates — just drop nulls
+  let records = resp.records.filter(r => r.value != null && r.country && r.iso3);
+  records.sort((a, b) => dir === 'desc' ? b.value - a.value : a.value - b.value);
+  records = records.slice(0, limit);
+
+  const maxVal = Math.max(...records.map(r => r.value));
+  const tbody = document.getElementById('rankings-tbody');
+  tbody.innerHTML = records.map((r, i) => {
+    const barW = Math.round((r.value / maxVal) * 120);
+    const meta = countryMeta[r.iso3] || {};
+    const flag = meta.flag_emoji ? meta.flag_emoji + ' ' : '';
+    return `<tr>
+      <td class="rank">${i+1}</td>
+      <td class="country-name">${flag}${r.country}</td>
+      <td><span class="badge badge-blue">${r.iso3}</span></td>
+      <td style="font-family:var(--mono)">${fmt(r.value, 2)}</td>
+      <td><div class="bar-cell"><div class="mini-bar" style="width:${barW}px;background:${COLORS[i%COLORS.length]}"></div></div></td>
+    </tr>`;
+  }).join('');
+}
+
+// ============================================================
+// REALTIME INIT (when page shown)
+// ============================================================
+document.querySelector('[data-page="realtime"]').addEventListener('click', () => {
+  initRealtime();
+});
+
+// ============================================================
+// BOOT SEQUENCE
+// ============================================================
+// ============================================================
+// COUNTRY SEARCH AUTOCOMPLETE
+// ============================================================
+const SEARCH_CONFIGS = [
+  { searchId: 'forecast-country-search', hiddenId: 'forecast-country', ddId: 'forecast-country-dd', onSelect: () => loadForecast() },
+  { searchId: 'scenario-country-search', hiddenId: 'scenario-country', ddId: 'scenario-country-dd', onSelect: () => loadScenarios() },
+  { searchId: 'dti-country-search',      hiddenId: 'dti-country',      ddId: 'dti-country-dd',      onSelect: () => loadDTI() },
+  { searchId: 'explorer-iso3-search',    hiddenId: 'explorer-iso3',    ddId: 'explorer-iso3-dd',    onSelect: () => loadCountryDetail() },
+];
+
+function initCountrySearch(cfg) {
+  const inp = document.getElementById(cfg.searchId);
+  const hid = document.getElementById(cfg.hiddenId);
+  const dd  = document.getElementById(cfg.ddId);
+  if (!inp || !hid || !dd) return;
+
+  let activeIdx = -1;
+
+  function renderOptions(q) {
+    const lq = q.toLowerCase();
+    const sorted = Object.values(countryMeta)
+      .filter(c => !q || c.name.toLowerCase().includes(lq) || c.iso3.toLowerCase().includes(lq))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .slice(0, 60);
+
+    // Prepend World option
+    const all = [{iso3:'WLD', name:'World', flag_emoji:'🌍'}, ...sorted.filter(c=>c.iso3!=='WLD')];
+    dd.innerHTML = all.map((c,i) => {
+      const flag = c.flag_emoji || '';
+      return `<div class="country-option${hid.value===c.iso3?' selected':''}" data-iso3="${c.iso3}" data-name="${flag} ${c.name}" data-idx="${i}">
+        <span style="font-size:16px">${flag}</span><span>${c.name}</span>
+        <span style="margin-left:auto;font-size:10px;color:var(--text-3);font-family:var(--mono)">${c.iso3}</span>
+      </div>`;
+    }).join('');
+    activeIdx = -1;
+    dd.querySelectorAll('.country-option').forEach(el => {
+      el.addEventListener('mousedown', e => {
+        e.preventDefault();
+        selectOption(el.dataset.iso3, el.dataset.name);
+      });
+    });
+  }
+
+  function selectOption(iso3, label) {
+    hid.value = iso3;
+    inp.value = label;
+    dd.classList.remove('open');
+    updateURLState();
+    cfg.onSelect();
+  }
+
+  inp.addEventListener('focus', () => { renderOptions(inp.value === (inp.dataset.lastLabel||'') ? '' : inp.value); dd.classList.add('open'); });
+  inp.addEventListener('input', () => { renderOptions(inp.value); dd.classList.add('open'); });
+  inp.addEventListener('blur', () => setTimeout(() => dd.classList.remove('open'), 150));
+  inp.addEventListener('keydown', e => {
+    const opts = dd.querySelectorAll('.country-option');
+    if (e.key === 'ArrowDown') { activeIdx = Math.min(activeIdx+1, opts.length-1); opts.forEach((o,i)=>o.classList.toggle('selected',i===activeIdx)); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { activeIdx = Math.max(activeIdx-1, 0); opts.forEach((o,i)=>o.classList.toggle('selected',i===activeIdx)); e.preventDefault(); }
+    else if (e.key === 'Enter' && activeIdx >= 0) {
+      const el = opts[activeIdx]; selectOption(el.dataset.iso3, el.dataset.name); e.preventDefault();
+    } else if (e.key === 'Escape') { dd.classList.remove('open'); }
+  });
+  inp.dataset.lastLabel = inp.value;
+}
+
+// ============================================================
+// URL STATE PERSISTENCE  (hash-based, no server needed)
+// ============================================================
+function updateURLState() {
+  const state = {
+    page: document.querySelector('.nav-item.active')?.dataset.page || 'dashboard',
+    fc: document.getElementById('forecast-country')?.value,
+    fh: document.getElementById('forecast-horizon')?.value,
+    sc: document.getElementById('scenario-country')?.value,
+    dc: document.getElementById('dti-country')?.value,
+    ex: document.getElementById('explorer-iso3')?.value,
+    ri: document.getElementById('rank-indicator')?.value,
+    rd: document.getElementById('rank-dir')?.value,
+    cc: document.getElementById('compare-countries')?.value,
+    ci: document.getElementById('compare-indicator')?.value,
+  };
+  // Only keep non-default values
+  const defaults = { page:'dashboard', fc:'WLD', fh:'30', sc:'WLD', dc:'WLD', ex:'IND', ri:'population', rd:'desc', cc:'USA,CHN,IND,BRA,NGA,DEU', ci:'population' };
+  const params = Object.entries(state).filter(([k,v]) => v && v !== defaults[k]).map(([k,v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  history.replaceState(null, '', params ? `#${params}` : '#');
+}
+
+function restoreURLState() {
+  const hash = location.hash.slice(1);
+  if (!hash) return;
+  const params = Object.fromEntries(hash.split('&').map(p => { const [k,...v] = p.split('='); return [k, decodeURIComponent(v.join('='))]; }));
+
+  const setSearch = (searchId, hiddenId, iso3) => {
+    const hid = document.getElementById(hiddenId);
+    const inp = document.getElementById(searchId);
+    if (!hid || !inp) return;
+    hid.value = iso3;
+    const meta = countryMeta[iso3];
+    if (meta) inp.value = `${meta.flag_emoji||''} ${meta.name}`;
+  };
+
+  if (params.fc) setSearch('forecast-country-search', 'forecast-country', params.fc);
+  if (params.fh) { const el=document.getElementById('forecast-horizon'); if(el){el.value=params.fh; const lbl=document.getElementById('horizon-val'); if(lbl)lbl.textContent=params.fh+'yr';} }
+  if (params.sc) setSearch('scenario-country-search', 'scenario-country', params.sc);
+  if (params.dc) setSearch('dti-country-search', 'dti-country', params.dc);
+  if (params.ex) setSearch('explorer-iso3-search', 'explorer-iso3', params.ex);
+  if (params.ri) { const el=document.getElementById('rank-indicator'); if(el) el.value=params.ri; }
+  if (params.rd) { const el=document.getElementById('rank-dir');       if(el) el.value=params.rd; }
+  if (params.cc) { const el=document.getElementById('compare-countries'); if(el) el.value=params.cc; }
+  if (params.ci) { const el=document.getElementById('compare-indicator'); if(el) el.value=params.ci; }
+  if (params.page) {
+    const nav = document.querySelector(`[data-page="${params.page}"]`);
+    if (nav) setTimeout(() => nav.click(), 100);
+  }
+}
+
+// Hook URL updates to existing controls
+function initURLStateHooks() {
+  ['rank-indicator','rank-dir','compare-countries','compare-indicator','forecast-horizon'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', updateURLState);
+  });
+  document.querySelectorAll('.nav-item').forEach(el => el.addEventListener('click', () => setTimeout(updateURLState, 50)));
+}
+
+// ============================================================
+// EXPORT UTILITIES
+// ============================================================
+let _lastForecastData = null;  // set by loadForecast
+
+function exportTable(tbodyId, name, fmt='csv') {
+  const rows = [];
+  document.querySelectorAll(`#${tbodyId} tr`).forEach(tr => {
+    const cells = [...tr.querySelectorAll('td')].map(td => td.innerText.trim().replace(/\n/g,' '));
+    if (cells.length) rows.push(cells);
+  });
+  if (!rows.length) return;
+  if (fmt === 'csv') {
+    const csv = rows.map(r => r.map(c => `"${c.replace(/"/g,'""')}"`).join(',')).join('\n');
+    _downloadBlob(csv, `${name}_${new Date().toISOString().slice(0,10)}.csv`, 'text/csv');
+  } else {
+    const hdrs = [...document.querySelectorAll(`#${tbodyId}`)[0]?.closest('table')?.querySelectorAll('th') || []].map(th=>th.innerText.trim());
+    const json = rows.map(r => Object.fromEntries(r.map((v,i) => [hdrs[i]||`col${i}`, v])));
+    _downloadBlob(JSON.stringify(json, null, 2), `${name}_${new Date().toISOString().slice(0,10)}.json`, 'application/json');
+  }
+}
+
+function exportForecast(fmt='csv') {
+  if (!_lastForecastData) return;
+  const { iso3, historical, predictions, calibration } = _lastForecastData;
+  const ensemble = predictions.ensemble || predictions.logistic || [];
+  const arima    = predictions.arima || [];
+  const hw       = predictions.holt_winters || [];
+  const cohort   = predictions.cohort || [];
+
+  if (fmt === 'csv') {
+    const lines = ['year,type,predicted,lower_bound,upper_bound,confidence'];
+    historical.forEach(r => lines.push(`${r.year},historical,${r.value},,,`));
+    ensemble.forEach(r => lines.push(`${r.year},ensemble,${r.predicted},${r.lower_bound},${r.upper_bound},${r.confidence}`));
+    arima.forEach(r   => lines.push(`${r.year},arima,${r.predicted},${r.lower_bound||''},${r.upper_bound||''},${r.confidence||''}`));
+    hw.forEach(r      => lines.push(`${r.year},holt_winters,${r.predicted},${r.lower_bound||''},${r.upper_bound||''},${r.confidence||''}`));
+    cohort.forEach(r  => lines.push(`${r.year},cohort,${r.predicted},${r.lower_bound||''},${r.upper_bound||''},${r.confidence||''}`));
+    _downloadBlob(lines.join('\n'), `forecast_${iso3}_${new Date().toISOString().slice(0,10)}.csv`, 'text/csv');
+  } else {
+    _downloadBlob(JSON.stringify(_lastForecastData, null, 2),
+      `forecast_${iso3}_${new Date().toISOString().slice(0,10)}.json`, 'application/json');
+  }
+}
+
+function _downloadBlob(content, filename, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function populateCountrySelects() {
+  const data = await apiFetch('/api/countries');
+  if (!data || !Array.isArray(data)) return;
+
+  // Build countryMeta map (iso3 → meta), filter real countries only
+  data.forEach(c => { if (c.iso3) countryMeta[c.iso3] = c; });
+
+  // Sort alphabetically by name
+  const sorted = data
+    .filter(c => c.iso3 && c.name)
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const makeOptions = (includeWorld) => {
+    let html = includeWorld ? '<option value="WLD">🌍 World</option>' : '';
+    html += sorted.map(c => {
+      const flag = c.flag_emoji ? c.flag_emoji + ' ' : '';
+      return `<option value="${c.iso3}">${flag}${c.name}</option>`;
+    }).join('');
+    return html;
+  };
+
+  // Init search autocomplete for all configured widgets
+  SEARCH_CONFIGS.forEach(cfg => initCountrySearch(cfg));
+
+  // Set display labels for default values
+  const setLabel = (searchId, iso3) => {
+    const inp = document.getElementById(searchId);
+    const meta = countryMeta[iso3];
+    if (inp && meta) inp.value = `${meta.flag_emoji||''} ${meta.name}`;
+    else if (inp && iso3==='WLD') inp.value = '🌍 World';
+  };
+  setLabel('forecast-country-search', 'WLD');
+  setLabel('scenario-country-search', 'WLD');
+  setLabel('dti-country-search', 'WLD');
+  setLabel('explorer-iso3-search', 'IND');
+
+  restoreURLState();
+}
+
+async function boot() {
+  await checkStatus();
+  await Promise.all([
+    populateCountrySelects().catch(e => console.warn('Country select init failed:', e)),
+    loadDashboard()
+  ]);
+  initURLStateHooks();
+  setInterval(checkStatus, 30000);
+}
+
+// Chart.js global defaults
+Chart.defaults.color = '#b0bdd8';
+Chart.defaults.borderColor = 'rgba(255,255,255,0.05)';
+Chart.defaults.font.family = 'DM Sans';
+
+// Start
+boot();
+</script>
+</body>
+</html>
